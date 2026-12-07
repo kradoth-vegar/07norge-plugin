@@ -60,11 +60,12 @@ class Norge07Panel extends PluginPanel
 {
 	private static final Color MUTED = ColorScheme.LIGHT_GRAY_COLOR;
 	private static final Color NOTE_COLOR = new Color(240, 220, 160);
-	private static final Color MISMATCH_COLOR = new Color(255, 170, 30);
 	private static final Color INACTIVE_COLOR = new Color(255, 225, 40);
 	private static final Color ONLINE_COLOR = new Color(60, 220, 90);
 	private static final Color IN_CLAN_ACCENT = new Color(70, 110, 160);
 	private static final Color OUT_ACCENT = new Color(110, 110, 110);
+	private static final Color RANK_UP_ACCENT = new Color(60, 220, 90);
+	private static final Color GIVEN_ACCENT = new Color(70, 140, 220);
 	private static final int ROW_HEIGHT = 40;
 
 	private final JLabel statusLabel = new JLabel();
@@ -306,8 +307,8 @@ class Norge07Panel extends PluginPanel
 				? rankUp.getApprovedBy().getDiscordName()
 				: "?";
 
-			JPanel row = card(done ? ColorScheme.PROGRESS_COMPLETE_COLOR
-				: missing ? ColorScheme.PROGRESS_ERROR_COLOR : ColorScheme.PROGRESS_INPROGRESS_COLOR);
+			// Green = should get a rank (same as in the member list), blue = given, red = not in the clan.
+			JPanel row = card(done ? GIVEN_ACCENT : missing ? ColorScheme.PROGRESS_ERROR_COLOR : RANK_UP_ACCENT);
 			JLabel label = new JLabel(html(
 				"<b>" + escape(rankUp.getRsn()) + "</b> → " + escape(rankUp.getTargetRank())
 					+ "<br><font color='" + (missing ? "#ff6b6b" : "#a0a0a0") + "'>" + escape(state) + "</font><font color='#a0a0a0'>"

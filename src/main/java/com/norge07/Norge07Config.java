@@ -199,7 +199,7 @@ public interface Norge07Config extends Config
 	)
 	default Color wrongRankColor()
 	{
-		return new Color(255, 170, 30, 255);
+		return new Color(60, 220, 90, 255);
 	}
 
 	@Alpha
