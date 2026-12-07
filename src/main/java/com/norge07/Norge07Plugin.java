@@ -1509,11 +1509,17 @@ public class Norge07Plugin extends Plugin
 				ignoredKeys.add(entry.getKey());
 			}
 		}
+		boolean connected = api.isConfigured();
 		SwingUtilities.invokeLater(() ->
 		{
 			p.update(status, items, titles);
-			p.updateMembers(finalClanNames, finalMemberTitles, infos, lastSeen, online, inactiveDays, finalSourceNote,
-				ignoredKeys);
+			// Nothing about members is shown until the plugin is connected to the clan bot.
+			p.setConnected(connected);
+			if (connected)
+			{
+				p.updateMembers(finalClanNames, finalMemberTitles, infos, lastSeen, online, inactiveDays, finalSourceNote,
+					ignoredKeys);
+			}
 		});
 	}
 

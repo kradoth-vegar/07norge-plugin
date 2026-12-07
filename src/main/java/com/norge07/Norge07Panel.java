@@ -549,6 +549,37 @@ class Norge07Panel extends PluginPanel
 		}
 	}
 
+	private boolean connected = true;
+	private final JLabel notConnected = new JLabel();
+
+	/** Hides the member list (and shows how to connect) while the plugin is not connected to the clan bot. */
+	void setConnected(boolean value)
+	{
+		if (value == connected)
+		{
+			return;
+		}
+		connected = value;
+		membersContent.removeAll();
+		if (value)
+		{
+			membersSignature = 0;
+			detailKey = null;
+			membersContent.add(listView, BorderLayout.CENTER);
+		}
+		else
+		{
+			notConnected.setText(html("Connect to the clan bot to see members: turn on <b>Connect to clan bot</b> "
+				+ "and paste your token (from <b>/plugin-token hent</b> in Discord) in the plugin settings."));
+			notConnected.setFont(FontManager.getRunescapeSmallFont());
+			notConnected.setForeground(MUTED);
+			notConnected.setVerticalAlignment(SwingConstants.TOP);
+			membersContent.add(notConnected, BorderLayout.NORTH);
+		}
+		membersContent.revalidate();
+		membersContent.repaint();
+	}
+
 	private void showList()
 	{
 		detailKey = null;
