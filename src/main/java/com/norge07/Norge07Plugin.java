@@ -628,6 +628,12 @@ public class Norge07Plugin extends Plugin
 			}
 			return;
 		}
+		if (restore != null && !byMe)
+		{
+			// A member who rejoined gets a default rank first: that is not a manual change, and must not
+			// overwrite the saved rank they should get back. Only a change made by us here counts.
+			return;
+		}
 		StoredRank stored = storedByKey.get(key);
 		if (stored != null && Names.sameRank(after.title, stored.getRank()))
 		{
@@ -676,7 +682,8 @@ public class Norge07Plugin extends Plugin
 			}
 
 			LocalDate savedOn = parseDate(saved.getUpdatedAt());
-			boolean joinedSince = member.joined == null || savedOn == null || !member.joined.isBefore(savedOn);
+			// The join date is a game date (day only, not UTC), so allow one day of difference.
+			boolean joinedSince = member.joined == null || savedOn == null || !member.joined.isBefore(savedOn.minusDays(1));
 			if (member.rank < savedValue && joinedSince)
 			{
 				restores.put(key, restoreItem(saved, member));

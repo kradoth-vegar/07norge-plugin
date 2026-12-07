@@ -275,6 +275,8 @@ class Norge07Panel extends PluginPanel
 		{
 			PendingRankUp rankUp = entry.getValue();
 			boolean inClan = currentTitles.containsKey(entry.getKey());
+			// Without the member list (logged out) we cannot tell who is missing.
+			boolean missing = !inClan && !currentTitles.isEmpty();
 			String current = currentTitles.get(entry.getKey());
 			boolean done = Names.sameRank(current, rankUp.getTargetRank());
 
@@ -291,19 +293,24 @@ class Norge07Panel extends PluginPanel
 			{
 				state = "Now: " + (current == null ? "?" : current);
 			}
+			else if (missing)
+			{
+				state = "Not in the clan";
+			}
 			else
 			{
-				state = "Not in the clan, or you are logged out";
+				state = "You are logged out";
 			}
 
 			String approvedBy = rankUp.getApprovedBy() != null && rankUp.getApprovedBy().getDiscordName() != null
 				? rankUp.getApprovedBy().getDiscordName()
 				: "?";
 
-			JPanel row = card(done ? ColorScheme.PROGRESS_COMPLETE_COLOR : ColorScheme.PROGRESS_INPROGRESS_COLOR);
+			JPanel row = card(done ? ColorScheme.PROGRESS_COMPLETE_COLOR
+				: missing ? ColorScheme.PROGRESS_ERROR_COLOR : ColorScheme.PROGRESS_INPROGRESS_COLOR);
 			JLabel label = new JLabel(html(
 				"<b>" + escape(rankUp.getRsn()) + "</b> → " + escape(rankUp.getTargetRank())
-					+ "<br><font color='#a0a0a0'>" + escape(state)
+					+ "<br><font color='" + (missing ? "#ff6b6b" : "#a0a0a0") + "'>" + escape(state) + "</font><font color='#a0a0a0'>"
 					+ "<br>" + (rankUp.isRestore() ? "Saved by " : "Approved by ") + escape(approvedBy) + "</font>"));
 			label.setFont(FontManager.getRunescapeSmallFont());
 			label.setForeground(Color.WHITE);
