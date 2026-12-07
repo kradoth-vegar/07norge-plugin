@@ -3,6 +3,7 @@ package com.norge07;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
+import java.util.List;
 import java.util.function.Consumer;
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -232,6 +233,39 @@ class RankApiClient
 				}
 			}
 		});
+	}
+
+	/**
+	 * Turns a discord.com link to a channel or user into a link to the bot's page that opens it in the
+	 * Discord app (LinkBrowser can only open http/https links). Other links are returned unchanged.
+	 */
+	String appLink(String discordUrl)
+	{
+		HttpUrl base = baseUrl();
+		HttpUrl target = discordUrl == null ? null : HttpUrl.parse(discordUrl);
+		if (base == null || target == null
+			|| !(target.host().equals("discord.com") || target.host().equals("discordapp.com")))
+		{
+			return discordUrl;
+		}
+		List<String> segments = target.pathSegments();
+		if (segments.isEmpty() || !("channels".equals(segments.get(0)) || "users".equals(segments.get(0))))
+		{
+			return discordUrl;
+		}
+		HttpUrl.Builder builder = new HttpUrl.Builder()
+			.scheme(base.scheme())
+			.host(base.host())
+			.port(base.port())
+			.addPathSegment("open");
+		for (String segment : segments)
+		{
+			if (!segment.isEmpty())
+			{
+				builder.addPathSegment(segment);
+			}
+		}
+		return builder.build().toString();
 	}
 
 	private HttpUrl baseUrl()

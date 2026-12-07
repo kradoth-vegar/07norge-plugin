@@ -217,7 +217,7 @@ public class Norge07Plugin extends Plugin
 	{
 		overlayManager.add(overlay);
 
-		panel = new Norge07Panel(this::refreshNow);
+		panel = new Norge07Panel(this::refreshNow, api::appLink);
 		// The game's own "changed name" icon from the friends list.
 		spriteManager.getSpriteAsync(net.runelite.api.gameval.SpriteID.FRIENDS_CHANGED_NAME, 0,
 			image -> SwingUtilities.invokeLater(() -> Norge07Panel.setPreviousNameIcon(image)));

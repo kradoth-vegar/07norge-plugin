@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
@@ -104,9 +105,12 @@ class Norge07Panel extends PluginPanel
 	/** Shown above the list when it is the saved clan list, not live data. */
 	private String sourceNote;
 	private int membersSignature;
+	/** Turns a discord.com link into one that opens in the Discord app (via the bot). */
+	private final Function<String, String> appLink;
 
-	Norge07Panel(Runnable onRefresh)
+	Norge07Panel(Runnable onRefresh, Function<String, String> appLink)
 	{
+		this.appLink = appLink;
 		setLayout(new BorderLayout(0, 8));
 		setBorder(new EmptyBorder(10, 10, 10, 10));
 
@@ -743,7 +747,7 @@ class Norge07Panel extends PluginPanel
 			{
 				JPanel profileRow = buttonRow();
 				profileRow.add(smallButton("Open Discord profile",
-					() -> LinkBrowser.browse("https://discordapp.com/users/" + info.getDiscordId())));
+					() -> LinkBrowser.browse(appLink.apply("https://discord.com/users/" + info.getDiscordId()))));
 				panel.add(profileRow);
 			}
 		}
@@ -756,7 +760,7 @@ class Norge07Panel extends PluginPanel
 		if (info != null && info.getChannelUrl() != null)
 		{
 			JPanel channelRow = buttonRow();
-			channelRow.add(smallButton("Open 07Modge entry", () -> LinkBrowser.browse(info.getChannelUrl())));
+			channelRow.add(smallButton("Open 07Modge entry", () -> LinkBrowser.browse(appLink.apply(info.getChannelUrl()))));
 			panel.add(channelRow);
 		}
 		else
