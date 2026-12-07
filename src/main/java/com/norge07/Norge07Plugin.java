@@ -1,5 +1,6 @@
 package com.norge07;
 
+import lombok.extern.slf4j.Slf4j;
 import com.google.inject.Provides;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
@@ -57,6 +58,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.ImageUtil;
 import net.runelite.client.util.Text;
 
+@Slf4j
 @PluginDescriptor(
 	name = "07Norge",
 	description = "Clan tools for 07Norge: approved rank-ups, member list with notes and last seen, chat log and Discord linking",
@@ -179,6 +181,10 @@ public class Norge07Plugin extends Plugin
 	private volatile long lastOpenRefresh;
 	private volatile long lastLinksRefresh;
 	private volatile String connectionStatus = "Not connected";
+	/** Discord name from the last successful /me, or null if not known yet. */
+	private volatile String connectedAs;
+	/** True while the status line shows a temporary error that the next successful fetch should clear. */
+	private volatile boolean statusIsError;
 
 	/** One clan member as seen in the clan settings. */
 	private static final class MemberState
@@ -1116,6 +1122,7 @@ public class Norge07Plugin extends Plugin
 		notesByKey = Collections.emptyMap();
 		membersInfoByKey = Collections.emptyMap();
 		lastLinksRefresh = 0;
+		connectedAs = null;
 
 		if (!config.useApi())
 		{
@@ -1138,15 +1145,16 @@ public class Norge07Plugin extends Plugin
 		{
 			if (result.ok())
 			{
-				setStatus("Connected as " + result.body.getDiscordName());
+				connectedAs = result.body.getDiscordName();
+				setStatus("Connected as " + connectedAs);
 			}
 			else
 			{
-				setStatus(describeError(result));
+				setErrorStatus(describeError(result));
 			}
 		});
 
-		refreshTask = executor.scheduleWithFixedDelay(this::refresh, 0, config.refreshSeconds(), TimeUnit.SECONDS);
+		refreshTask = executor.scheduleWithFixedDelay(this::safeRefresh, 0, config.refreshSeconds(), TimeUnit.SECONDS);
 	}
 
 	private void cancelRefresh()
@@ -1162,7 +1170,23 @@ public class Norge07Plugin extends Plugin
 	{
 		if (api.isConfigured())
 		{
-			executor.execute(this::refresh);
+			executor.execute(this::safeRefresh);
+		}
+	}
+
+	/**
+	 * Runs {@link #refresh()} and never lets an exception escape: an uncaught
+	 * exception would stop {@code scheduleWithFixedDelay} for good.
+	 */
+	private void safeRefresh()
+	{
+		try
+		{
+			refresh();
+		}
+		catch (Exception e)
+		{
+			log.warn("Refresh from the clan bot failed", e);
 		}
 	}
 
@@ -1192,9 +1216,10 @@ public class Norge07Plugin extends Plugin
 		{
 			if (!result.ok())
 			{
-				setStatus(describeError(result));
+				setErrorStatus(describeError(result));
 				return;
 			}
+			markConnected();
 			List<PendingRankUp> list = result.body.getPending();
 			Map<String, PendingRankUp> map = new LinkedHashMap<>();
 			Set<String> ids = new HashSet<>();
@@ -1380,7 +1405,7 @@ public class Norge07Plugin extends Plugin
 		reportsFailed.add(id);
 		if (result.status == 401)
 		{
-			setStatus(describeError(result));
+			setErrorStatus(describeError(result));
 		}
 		else if (chatPrefix != null && result.errorCode != null)
 		{
@@ -1436,6 +1461,14 @@ public class Norge07Plugin extends Plugin
 		{
 			return "Could not reach the bot. Check the API URL and your connection.";
 		}
+		if (result.status == 502 || result.status == 503 || result.status == 504)
+		{
+			return "The bot is restarting or busy (" + result.status + "). Trying again automatically…";
+		}
+		if (result.status == 429)
+		{
+			return "Too many requests to the bot. Trying again automatically…";
+		}
 		return "The bot answered with error " + result.status + (result.message != null ? ": " + result.message : "");
 	}
 
@@ -1444,8 +1477,38 @@ public class Norge07Plugin extends Plugin
 
 	private void setStatus(String status)
 	{
+		statusIsError = false;
 		connectionStatus = status;
 		updatePanel();
+	}
+
+	private void setErrorStatus(String status)
+	{
+		statusIsError = true;
+		connectionStatus = status;
+		updatePanel();
+	}
+
+	/** Called after a successful fetch: clears an old error from the status line. */
+	private void markConnected()
+	{
+		if (!statusIsError && connectedAs != null)
+		{
+			return;
+		}
+		if (connectedAs != null)
+		{
+			setStatus("Connected as " + connectedAs);
+			return;
+		}
+		api.me(result ->
+		{
+			if (result.ok())
+			{
+				connectedAs = result.body.getDiscordName();
+				setStatus("Connected as " + connectedAs);
+			}
+		});
 	}
 
 	private void updatePanel()
