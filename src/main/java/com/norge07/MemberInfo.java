@@ -12,6 +12,8 @@ public class MemberInfo
 	private String rsn;
 	private String discordId;
 	private String discordName;
+	/** True when the link is confirmed with /link (or set by staff); false when it only comes from a rank-up application. */
+	private Boolean discordVerified;
 	/** The rank saved in the bot (null if none). */
 	private String rank;
 	private String rankSource;

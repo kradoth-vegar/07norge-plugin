@@ -618,7 +618,9 @@ class MemberListOverlay extends Overlay
 			: link != null ? link.getDiscordName() : null;
 		if (discordName != null)
 		{
-			lines.add("Discord: " + discordName);
+			boolean verified = link != null && Boolean.TRUE.equals(link.getVerified())
+				&& (rankUp == null || rankUp.getDiscordId() == null || rankUp.getDiscordId().equals(link.getDiscordId()));
+			lines.add("Discord: " + discordName + (verified ? "" : " (unverified)"));
 		}
 		List<String> previous = plugin.previousNames(name);
 		if (!previous.isEmpty())

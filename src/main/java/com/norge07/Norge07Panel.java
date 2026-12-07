@@ -735,7 +735,8 @@ class Norge07Panel extends PluginPanel
 		// Discord
 		if (info != null && info.getDiscordId() != null)
 		{
-			panel.add(detailLine("Discord", escape(info.getDiscordName() == null ? "?" : info.getDiscordName())));
+			panel.add(detailLine("Discord", escape(info.getDiscordName() == null ? "?" : info.getDiscordName())
+				+ (Boolean.TRUE.equals(info.getDiscordVerified()) ? "" : " <font color='#a0a0a0'>(unverified)</font>")));
 			JPanel idRow = buttonRow();
 			JLabel id = new JLabel(html("<font color='#a0a0a0'>ID " + escape(info.getDiscordId()) + "</font>"));
 			id.setFont(FontManager.getRunescapeSmallFont());
