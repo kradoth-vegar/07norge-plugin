@@ -40,6 +40,8 @@ final class ApiResponses
 		private final String newRank;
 		private final String performedByRsn;
 		private final String observedAt;
+		/** True when the rank was already given and nobody reported who gave it (sent after a delay). */
+		private Boolean observedOnly;
 	}
 
 	@Data

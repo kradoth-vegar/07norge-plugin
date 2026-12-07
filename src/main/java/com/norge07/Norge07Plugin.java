@@ -68,6 +68,8 @@ public class Norge07Plugin extends Plugin
 {
 	/** How long after you click a member a rank change counts as made by you. */
 	private static final long SELECTION_WINDOW_MS = 60_000;
+	/** How long an approved rank must already be given in game before we close the application without knowing who gave it. */
+	private static final long OBSERVED_REPORT_DELAY_MS = 2 * 60_000;
 	/** Wait before retrying a report that failed because of the network or a server error. */
 	private static final long REPORT_RETRY_MS = 30_000;
 	/** Minimum time between extra refreshes when the member list is opened. */
@@ -175,6 +177,8 @@ public class Norge07Plugin extends Plugin
 	private final Set<String> reportsFailed = ConcurrentHashMap.newKeySet();
 	/** When each pending member was first seen missing from the clan (key → millis). */
 	private final Map<String, Long> missingSince = new ConcurrentHashMap<>();
+	/** When we first saw a pending member already holding the approved rank. */
+	private final Map<String, Long> givenSince = new ConcurrentHashMap<>();
 
 	private volatile String selectedKey;
 	private volatile long selectedAt;
@@ -264,6 +268,7 @@ public class Norge07Plugin extends Plugin
 		reportRetryAt.clear();
 		reportsFailed.clear();
 		missingSince.clear();
+		givenSince.clear();
 		selectedKey = null;
 		panel = null;
 		navButton = null;
@@ -581,12 +586,19 @@ public class Norge07Plugin extends Plugin
 
 			if (!config.reportCompletions() || !Names.sameRank(titles.get(key), rankUp.getTargetRank()))
 			{
+				givenSince.remove(key);
 				continue;
 			}
 			// Only the person who made the change reports it, so the log in Discord shows the right name.
 			if (selectionFresh && key.equals(selected))
 			{
-				report(rankUp, now);
+				report(rankUp, now, false);
+			}
+			else if (now - givenSince.computeIfAbsent(key, k -> now) >= OBSERVED_REPORT_DELAY_MS)
+			{
+				// Given some other way (another client, too long after clicking, or before the plugin ran):
+				// close the application anyway, without claiming who gave the rank.
+				report(rankUp, now, true);
 			}
 		}
 	}
@@ -1240,6 +1252,7 @@ public class Norge07Plugin extends Plugin
 			reportsFailed.removeIf(id -> isApplicationReport(id) && !ids.contains(applicationIdOf(id)));
 			reportRetryAt.keySet().removeIf(id -> isApplicationReport(id) && !ids.contains(applicationIdOf(id)));
 			missingSince.keySet().retainAll(map.keySet());
+			givenSince.keySet().retainAll(map.keySet());
 			updatePanel();
 		});
 
@@ -1349,7 +1362,7 @@ public class Norge07Plugin extends Plugin
 		return id.startsWith(DISMISS_PREFIX) ? id.substring(DISMISS_PREFIX.length()) : id;
 	}
 
-	private void report(PendingRankUp rankUp, long now)
+	private void report(PendingRankUp rankUp, long now, boolean observedOnly)
 	{
 		String id = rankUp.getApplicationId();
 		if (!startReport(id, now))
@@ -1361,14 +1374,19 @@ public class Norge07Plugin extends Plugin
 			id,
 			rankUp.getRsn(),
 			rankUp.getTargetRank(),
-			localPlayerName(),
+			observedOnly ? null : localPlayerName(),
 			nowIso());
+		if (observedOnly)
+		{
+			body.setObservedOnly(true);
+		}
 
 		api.completed(body, result ->
 		{
 			reportsInFlight.remove(id);
 			if (result.status == 200 || result.status == 409)
 			{
+				givenSince.remove(Names.key(rankUp.getRsn()));
 				removePending(rankUp);
 				saveLocally(Names.key(rankUp.getRsn()), rankUp.getRsn(), rankUp.getTargetRank(), "rankup");
 				chat(rankUp.getRsn() + " is now " + rankUp.getTargetRank() + ". The application is closed in Discord.");
