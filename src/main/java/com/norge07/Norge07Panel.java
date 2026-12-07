@@ -4,7 +4,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -735,22 +734,20 @@ class Norge07Panel extends PluginPanel
 		// Discord
 		if (info != null && info.getDiscordId() != null)
 		{
-			panel.add(detailLine("Discord", escape(info.getDiscordName() == null ? "?" : info.getDiscordName())
-				+ (Boolean.TRUE.equals(info.getDiscordVerified()) ? "" : " <font color='#a0a0a0'>(unverified)</font>")));
-			JPanel idRow = buttonRow();
-			JLabel id = new JLabel(html("<font color='#a0a0a0'>ID " + escape(info.getDiscordId()) + "</font>"));
-			id.setFont(FontManager.getRunescapeSmallFont());
-			idRow.add(id);
-			idRow.add(smallButton("Copy ID", () -> Toolkit.getDefaultToolkit().getSystemClipboard()
-				.setContents(new StringSelection(info.getDiscordId()), null)));
-			panel.add(idRow);
+			String discordName = escape(info.getDiscordName() == null ? "?" : info.getDiscordName());
+			String unverified = Boolean.TRUE.equals(info.getDiscordVerified()) ? "" : " <font color='#a0a0a0'>(unverified)</font>";
 			if (info.getDiscordId().matches("\\d{15,21}"))
 			{
-				JPanel profileRow = buttonRow();
-				profileRow.add(smallButton("Open Discord profile",
+				panel.add(linkLine("Discord", discordName, unverified, "Open the profile in the Discord app",
 					() -> LinkBrowser.browse(appLink.apply("https://discord.com/users/" + info.getDiscordId()))));
-				panel.add(profileRow);
 			}
+			else
+			{
+				panel.add(detailLine("Discord", discordName + unverified));
+			}
+			panel.add(linkLine("ID", escape(info.getDiscordId()), "", "Click to copy the ID",
+				() -> Toolkit.getDefaultToolkit().getSystemClipboard()
+					.setContents(new StringSelection(info.getDiscordId()), null)));
 		}
 		else
 		{
@@ -760,9 +757,8 @@ class Norge07Panel extends PluginPanel
 		// Entry on the clan's separate 07Modge Discord server
 		if (info != null && info.getChannelUrl() != null)
 		{
-			JPanel channelRow = buttonRow();
-			channelRow.add(smallButton("Open 07Modge entry", () -> LinkBrowser.browse(appLink.apply(info.getChannelUrl()))));
-			panel.add(channelRow);
+			panel.add(linkLine("07Modge", "Open entry", "", "Open the member's 07Modge entry in the Discord app",
+				() -> LinkBrowser.browse(appLink.apply(info.getChannelUrl()))));
 		}
 		else
 		{
@@ -932,12 +928,29 @@ class Norge07Panel extends PluginPanel
 		return line;
 	}
 
-	private static JPanel buttonRow()
+	/** A detail line whose value is a link: underlined, hand cursor, runs {@code action} on click. */
+	private static JComponent linkLine(String label, String linkHtml, String afterHtml, String tooltip, Runnable action)
 	{
-		JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
-		row.setOpaque(false);
-		row.setAlignmentX(LEFT_ALIGNMENT);
-		return row;
+		JLabel line = new JLabel(html("<font color='#a0a0a0'>" + escape(label) + ":</font> <font color='#7aa7ff'><u>"
+			+ linkHtml + "</u></font>" + afterHtml));
+		line.setFont(FontManager.getRunescapeSmallFont());
+		line.setForeground(Color.WHITE);
+		line.setBorder(new EmptyBorder(1, 0, 1, 0));
+		line.setAlignmentX(LEFT_ALIGNMENT);
+		line.setToolTipText(tooltip);
+		line.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		line.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mouseClicked(MouseEvent e)
+			{
+				if (SwingUtilities.isLeftMouseButton(e))
+				{
+					action.run();
+				}
+			}
+		});
+		return line;
 	}
 
 	private static JButton smallButton(String text, Runnable action)
