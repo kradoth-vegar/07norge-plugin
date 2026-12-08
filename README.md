@@ -1,4 +1,4 @@
-# 07Norge
+# 07Norge Staff
 
 RuneLite plugin for the OSRS clan **07Norge**. It connects the clan's Discord bot with the clan member list in game, so the clan staff can see who should be ranked up, keep track of members, and more.
 
@@ -17,7 +17,7 @@ RuneLite plugin for the OSRS clan **07Norge**. It connects the clan's Discord bo
 ## Setup (clan staff)
 
 1. In the clan's Discord, run `/plugin-token hent` and copy the key (starts with `kb_`).
-2. In RuneLite, open the settings for **07Norge**:
+2. In RuneLite, open the settings for **07Norge Staff**:
    - turn on **Connect to clan bot**
    - paste the key into **Token**
 3. The side panel should say **Connected as &lt;your Discord name&gt;**.

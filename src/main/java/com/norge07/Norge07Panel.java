@@ -115,7 +115,7 @@ class Norge07Panel extends PluginPanel
 		setBorder(new EmptyBorder(10, 10, 10, 10));
 
 		JPanel header = new JPanel(new BorderLayout(0, 6));
-		JLabel title = new JLabel("07Norge");
+		JLabel title = new JLabel("07Norge Staff");
 		title.setFont(FontManager.getRunescapeBoldFont());
 		title.setForeground(Color.WHITE);
 		header.add(title, BorderLayout.NORTH);

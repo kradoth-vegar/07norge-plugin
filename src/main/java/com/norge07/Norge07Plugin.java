@@ -60,7 +60,7 @@ import net.runelite.client.util.Text;
 
 @Slf4j
 @PluginDescriptor(
-	name = "07Norge",
+	name = "07Norge Staff",
 	description = "Clan tools for 07Norge: approved rank-ups, member list with notes and last seen, chat log and Discord linking",
 	tags = {"clan", "rank", "discord", "07norge"}
 )
@@ -227,7 +227,7 @@ public class Norge07Plugin extends Plugin
 			image -> SwingUtilities.invokeLater(() -> Norge07Panel.setPreviousNameIcon(image)));
 		BufferedImage icon = ImageUtil.loadImageResource(getClass(), "panel_icon.png");
 		navButton = NavigationButton.builder()
-			.tooltip("07Norge")
+			.tooltip("07Norge Staff")
 			.icon(icon)
 			.priority(8)
 			.panel(panel)
