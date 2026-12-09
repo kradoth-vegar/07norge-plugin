@@ -149,7 +149,7 @@ public interface Norge07Config extends Config
 	)
 	default boolean logClanChat()
 	{
-		return false;
+		return true;
 	}
 
 	@ConfigItem(
