@@ -33,13 +33,12 @@ public interface Norge07Config extends Config
 		keyName = "useApi",
 		name = "Connect to clan bot",
 		description = "Fetch approved rank-ups from the clan's Discord bot and report completed rank changes",
-		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers",
 		section = connectionSection,
 		position = 0
 	)
 	default boolean useApi()
 	{
-		return false;
+		return true;
 	}
 
 	@ConfigItem(

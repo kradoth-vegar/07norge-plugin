@@ -18,11 +18,11 @@ RuneLite plugin for the OSRS clan **07Norge**. It connects the clan's Discord bo
 
 1. In the clan's Discord, run `/plugin-token hent` and copy the key (starts with `kb_`).
 2. In RuneLite, open the settings for **07Norge Staff**:
-   - turn on **Connect to clan bot**
    - paste the key into **Token**
+   - check that **Connect to clan bot** is on (it is on by default)
 3. The side panel should say **Connected as &lt;your Discord name&gt;**.
 
-The connection to the clan bot is off by default. When it is on, the plugin talks to the clan's own server (`discbot.vegarvedaa.no`), which is not controlled or verified by the RuneLite developers.
+The plugin talks to the clan's own server (`discbot.vegarvedaa.no`), which is not controlled or verified by the RuneLite developers; RuneLite shows a warning about this when the plugin is installed. Nothing is sent until a token is entered, and the connection can be turned off with **Connect to clan bot**.
 
 ## What is sent to the clan bot
 
