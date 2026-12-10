@@ -11,7 +11,7 @@ RuneLite plugin for the OSRS clan **07Norge**. It connects the clan's Discord bo
 - **Inactive members:** with the *Last seen* and *Expel* columns shown, members not seen for 30 days or more are highlighted in yellow (staff ranks excluded).
 - **Side panel:** a searchable member list with Discord user, 07Modge entry, last seen, previous names and staff notes, and a list of rank-ups waiting. Click the Discord name or the 07Modge entry to open it in the Discord app.
 - **Name changes:** previous names come from the clan's Wise Old Man group.
-- **Chat log (on by default, can be turned off):** sends the clan chat to a Discord channel chosen by the staff. Nothing is posted until a channel is chosen with `/chatlogg`.
+- **Chat log:** sends the clan chat to a Discord channel chosen by the staff. Nothing is posted until a channel is chosen with `/chatlogg`.
 - **Discord linking:** members run `/link` in Discord and type a code in clan chat; the plugin of a staff member who is online confirms it.
 
 ## Setup (clan staff)
@@ -32,7 +32,7 @@ Only when **Connect to clan bot** is on, and only while the staff member is logg
 - *last seen* dates read from the member list, and today's date for members in clan chat
 - rank changes the staff member makes or sees in the member list, and which rank-ups are done
 - `!link <code>` messages typed in clan chat, so members can link their Discord account
-- clan chat and clan broadcasts, while **Send clan chat to Discord** is on (on by default)
+- clan chat and clan broadcasts (posted only if the clan has chosen a chat log channel)
 
 Each request carries the staff member's personal key from `/plugin-token hent`. The data is used only by the clan's Discord bot and its staff panel.
 

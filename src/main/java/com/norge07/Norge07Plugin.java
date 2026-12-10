@@ -284,13 +284,8 @@ public class Norge07Plugin extends Plugin
 		switch (event.getKey())
 		{
 			case "useApi":
-			case "apiUrl":
 			case "token":
-			case "refreshSeconds":
 				restartConnection();
-				break;
-			case "trackRanks":
-				updatePanel();
 				break;
 			default:
 				break;
@@ -323,7 +318,7 @@ public class Norge07Plugin extends Plugin
 		{
 			checkLinkCode(event);
 		}
-		if (!config.logClanChat() || !api.isConfigured() || System.currentTimeMillis() < chatPausedUntil)
+		if (!api.isConfigured() || System.currentTimeMillis() < chatPausedUntil)
 		{
 			return;
 		}
@@ -407,11 +402,6 @@ public class Norge07Plugin extends Plugin
 	{
 		if (chatQueue.isEmpty() || !api.isConfigured())
 		{
-			return;
-		}
-		if (!config.logClanChat())
-		{
-			chatQueue.clear();
 			return;
 		}
 		List<ApiResponses.ChatLine> batch = new ArrayList<>();
@@ -542,7 +532,7 @@ public class Norge07Plugin extends Plugin
 		// 1. Rank changes seen as they happen (member was in the clan both before and after).
 		Map<String, MemberState> previous = lastMembers;
 		lastMembers = ourClan ? members : null;
-		if (connected && ourClan && previous != null && config.trackRanks())
+		if (connected && ourClan && previous != null)
 		{
 			for (Map.Entry<String, MemberState> entry : members.entrySet())
 			{
@@ -557,7 +547,7 @@ public class Norge07Plugin extends Plugin
 		}
 
 		// 2. Members who rejoined and should get their saved rank back, and changes made while nobody was watching.
-		updateRestores(clan, members, connected && ourClan && config.trackRanks());
+		updateRestores(clan, members, connected && ourClan);
 
 		if (!connected)
 		{
@@ -583,7 +573,7 @@ public class Norge07Plugin extends Plugin
 			}
 			missingSince.remove(key);
 
-			if (!config.reportCompletions() || !Names.sameRank(titles.get(key), rankUp.getTargetRank()))
+			if (!Names.sameRank(titles.get(key), rankUp.getTargetRank()))
 			{
 				givenSince.remove(key);
 				continue;
@@ -917,7 +907,7 @@ public class Norge07Plugin extends Plugin
 	 */
 	private void checkNotInClan(ClanSettings clan, String key, PendingRankUp rankUp, long now)
 	{
-		if (!config.reportNotInClan() || !isConfiguredClan(clan))
+		if (!isConfiguredClan(clan))
 		{
 			return;
 		}
@@ -1059,6 +1049,9 @@ public class Norge07Plugin extends Plugin
 	/** Members are only checked, and data only sent, while logged in to this clan. */
 	static final String CLAN_NAME = "07Norge";
 
+	/** How often approved rank-ups and member data are fetched from the bot. */
+	private static final int REFRESH_SECONDS = 60;
+
 	/** Staff ranks: members with these are removed from the lists and never highlighted. */
 	private static final String[] IGNORED_RANKS = {"Owner", "Deputy Owner", "General", "Colonel", "Administrator"};
 
@@ -1178,7 +1171,7 @@ public class Norge07Plugin extends Plugin
 			}
 		});
 
-		refreshTask = executor.scheduleWithFixedDelay(this::safeRefresh, 0, config.refreshSeconds(), TimeUnit.SECONDS);
+		refreshTask = executor.scheduleWithFixedDelay(this::safeRefresh, 0, REFRESH_SECONDS, TimeUnit.SECONDS);
 	}
 
 	private void cancelRefresh()

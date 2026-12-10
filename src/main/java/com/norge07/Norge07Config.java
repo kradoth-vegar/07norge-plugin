@@ -42,18 +42,6 @@ public interface Norge07Config extends Config
 	}
 
 	@ConfigItem(
-		keyName = "apiUrl",
-		name = "API URL",
-		description = "Base URL of the bot's rank API",
-		section = connectionSection,
-		position = 1
-	)
-	default String apiUrl()
-	{
-		return DEFAULT_API_URL;
-	}
-
-	@ConfigItem(
 		keyName = "token",
 		name = "Token",
 		description = "Your personal key from /plugin-token hent in Discord (starts with kb_)",
@@ -64,68 +52,6 @@ public interface Norge07Config extends Config
 	default String token()
 	{
 		return "";
-	}
-
-	@Range(min = 15, max = 600)
-	@Units(Units.SECONDS)
-	@ConfigItem(
-		keyName = "refreshSeconds",
-		name = "Refresh interval",
-		description = "How often the list of approved rank-ups is fetched",
-		section = connectionSection,
-		position = 3
-	)
-	default int refreshSeconds()
-	{
-		return 60;
-	}
-
-	@ConfigItem(
-		keyName = "reportCompletions",
-		name = "Report completed rank-ups",
-		description = "Tell the bot when you give a member the approved rank, so the application is closed in Discord",
-		section = connectionSection,
-		position = 4
-	)
-	default boolean reportCompletions()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "reportNotInClan",
-		name = "Reject non-members",
-		description = "Tell the bot when an approved applicant is not in the clan, so the application is rejected and they are asked to join first",
-		section = connectionSection,
-		position = 5
-	)
-	default boolean reportNotInClan()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "trackRanks",
-		name = "Track rank changes",
-		description = "Report manual rank changes to the bot so it remembers each member's rank, and show members who rejoined and should get their saved rank back",
-		section = connectionSection,
-		position = 8
-	)
-	default boolean trackRanks()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "logClanChat",
-		name = "Send clan chat to Discord",
-		description = "Send the clan chat (and clan broadcasts) to the bot, which posts it in the Discord channel chosen with /chatlogg. Nothing is posted until a channel is chosen.",
-		section = connectionSection,
-		position = 9
-	)
-	default boolean logClanChat()
-	{
-		return true;
 	}
 
 	@ConfigItem(

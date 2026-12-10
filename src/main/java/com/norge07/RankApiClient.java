@@ -270,7 +270,7 @@ class RankApiClient
 
 	private HttpUrl baseUrl()
 	{
-		String raw = config.apiUrl();
+		String raw = Norge07Config.DEFAULT_API_URL;
 		if (raw == null || raw.trim().isEmpty())
 		{
 			return null;
