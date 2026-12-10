@@ -19,6 +19,8 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -31,11 +33,14 @@ import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.DefaultListSelectionModel;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.ListCellRenderer;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
@@ -87,6 +92,17 @@ class Norge07Panel extends PluginPanel
 	private final JPanel listView = new JPanel(new BorderLayout(0, 6));
 	private final JPanel membersContent = new JPanel(new BorderLayout());
 	private final IconTextField search = new IconTextField();
+
+	// List filters
+	private static final int FILTER_ALL = 0;
+	private static final int FILTER_ONLINE = 1;
+	private static final int FILTER_INACTIVE = 2;
+	private static final int FILTER_DAYS = 3;
+	private static final int FILTER_SAME_DISCORD = 4;
+	private final JComboBox<String> filterBox = new JComboBox<>(new String[]{
+		"All members", "Online now", "Inactive (marked yellow)", "Not seen for ... days", "Same Discord user"});
+	private final JSpinner daysSpinner = new JSpinner(new SpinnerNumberModel(30, 1, 3650, 1));
+	private final JLabel daysLabel = new JLabel("days or more");
 	private MaterialTab rankUpTab;
 	private MaterialTab membersTab;
 
@@ -232,10 +248,35 @@ class Norge07Panel extends PluginPanel
 		memberNote.setFont(FontManager.getRunescapeSmallFont());
 		memberNote.setForeground(MUTED);
 
+		filterBox.setToolTipText("Filter the member list");
+		filterBox.setFocusable(false);
+		filterBox.addActionListener(e ->
+		{
+			boolean days = filterBox.getSelectedIndex() == FILTER_DAYS;
+			daysSpinner.setVisible(days);
+			daysLabel.setVisible(days);
+			rebuildMembers();
+		});
+		daysSpinner.setToolTipText("Show members not seen for at least this many days");
+		daysSpinner.addChangeListener(e -> rebuildMembers());
+		daysLabel.setFont(FontManager.getRunescapeSmallFont());
+		daysLabel.setForeground(MUTED);
+		daysSpinner.setVisible(false);
+		daysLabel.setVisible(false);
+
+		JPanel daysRow = new JPanel(new BorderLayout(6, 0));
+		daysRow.add(daysSpinner, BorderLayout.WEST);
+		daysRow.add(daysLabel, BorderLayout.CENTER);
+
+		JPanel controls = new JPanel(new GridLayout(0, 1, 0, 4));
+		controls.add(search);
+		controls.add(filterBox);
+		controls.add(daysRow);
+
 		JPanel center = new JPanel(new BorderLayout(0, 6));
 		center.add(memberNote, BorderLayout.NORTH);
 		center.add(memberJList, BorderLayout.CENTER);
-		listView.add(search, BorderLayout.NORTH);
+		listView.add(controls, BorderLayout.NORTH);
 		listView.add(center, BorderLayout.CENTER);
 		membersContent.add(listView, BorderLayout.CENTER);
 		return membersContent;
@@ -350,25 +391,66 @@ class Norge07Panel extends PluginPanel
 		}
 	}
 
+	/** True when the member passes the chosen filter (search text is checked separately). */
+	private boolean passesFilter(int mode, String key)
+	{
+		switch (mode)
+		{
+			case FILTER_ONLINE:
+				return online.contains(key);
+			case FILTER_INACTIVE:
+				return notSeenFor(key, inactiveDays);
+			case FILTER_DAYS:
+				return notSeenFor(key, (Integer) daysSpinner.getValue());
+			default:
+				return true;
+		}
+	}
+
+	/** Not online and last seen at least {@code days} days ago. Staff ranks are left out, as in the highlight. */
+	private boolean notSeenFor(String key, int days)
+	{
+		if (online.contains(key) || ignoredKeys.contains(key))
+		{
+			return false;
+		}
+		Long since = daysSince(key);
+		return since != null && since >= days;
+	}
+
 	private void rebuildMembers()
 	{
 		String filter = search.getText() == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
 		boolean loggedIn = !clanNames.isEmpty();
+		int mode = Math.max(0, filterBox.getSelectedIndex());
 
 		List<String> inClan = new ArrayList<>();
 		for (Map.Entry<String, String> entry : clanNames.entrySet())
 		{
-			if (matches(filter, entry.getValue(), infos.get(entry.getKey())))
+			if (matches(filter, entry.getValue(), infos.get(entry.getKey())) && passesFilter(mode, entry.getKey()))
 			{
 				inClan.add(entry.getKey());
 			}
 		}
 		inClan.sort((a, b) -> clanNames.get(a).compareToIgnoreCase(clanNames.get(b)));
+		if (mode == FILTER_INACTIVE || mode == FILTER_DAYS)
+		{
+			// Longest gone first.
+			inClan.sort(Comparator.comparing((String k) -> daysSince(k), Comparator.nullsLast(Comparator.reverseOrder())));
+		}
+
+		if (mode == FILTER_SAME_DISCORD)
+		{
+			rebuildSameDiscord(filter, loggedIn);
+			return;
+		}
 
 		List<String> notInClan = new ArrayList<>();
 		for (Map.Entry<String, MemberInfo> entry : infos.entrySet())
 		{
-			if (!clanNames.containsKey(entry.getKey()) && matches(filter, entry.getValue().getRsn(), entry.getValue()))
+			// With a filter on, only members in the clan are shown (when logged in).
+			boolean shown = loggedIn ? mode == FILTER_ALL : passesFilter(mode, entry.getKey());
+			if (shown && !clanNames.containsKey(entry.getKey()) && matches(filter, entry.getValue().getRsn(), entry.getValue()))
 			{
 				notInClan.add(entry.getKey());
 			}
@@ -381,12 +463,17 @@ class Norge07Panel extends PluginPanel
 		if (loggedIn)
 		{
 			note = sourceNote;
-			model.addElement(Item.header("In the clan (" + inClan.size() + ")", false));
+			String label = mode == FILTER_ALL ? "In the clan" : String.valueOf(filterBox.getSelectedItem())
+				.replace("...", String.valueOf(daysSpinner.getValue())).replace(" (marked yellow)", " (" + inactiveDays + "+ days)");
+			model.addElement(Item.header(label + " (" + inClan.size() + ")", false));
 			for (String key : inClan)
 			{
 				model.addElement(memberItem(key, clanNames.get(key), titles.get(key), infos.get(key), true));
 			}
-			model.addElement(Item.header("Not in the clan right now (" + notInClan.size() + ")", true));
+			if (mode == FILTER_ALL)
+			{
+				model.addElement(Item.header("Not in the clan right now (" + notInClan.size() + ")", true));
+			}
 		}
 		else
 		{
@@ -404,6 +491,85 @@ class Norge07Panel extends PluginPanel
 		memberJList.setModel(model);
 		listView.revalidate();
 		listView.repaint();
+	}
+
+	/**
+	 * Members linked to the same Discord user, grouped under that user. Includes unverified links
+	 * (from rank-up applications), since applying for several characters is worth seeing too.
+	 * Only characters in the clan count when logged in; otherwise everyone the bot knows.
+	 */
+	private void rebuildSameDiscord(String filter, boolean loggedIn)
+	{
+		Map<String, List<String>> byDiscord = new LinkedHashMap<>();
+		Set<String> keys = loggedIn ? clanNames.keySet() : infos.keySet();
+		for (String key : keys)
+		{
+			MemberInfo info = infos.get(key);
+			if (info == null || info.getDiscordId() == null)
+			{
+				continue;
+			}
+			byDiscord.computeIfAbsent(info.getDiscordId(), k -> new ArrayList<>()).add(key);
+		}
+		List<List<String>> groups = new ArrayList<>();
+		for (List<String> group : byDiscord.values())
+		{
+			if (group.size() < 2)
+			{
+				continue;
+			}
+			boolean hit = false;
+			for (String key : group)
+			{
+				MemberInfo info = infos.get(key);
+				hit |= matches(filter, loggedIn ? clanNames.get(key) : info.getRsn(), info);
+			}
+			if (hit)
+			{
+				group.sort(String::compareTo);
+				groups.add(group);
+			}
+		}
+		groups.sort((a, b) -> discordName(a.get(0)).compareToIgnoreCase(discordName(b.get(0))));
+
+		DefaultListModel<Item> model = new DefaultListModel<>();
+		boolean first = true;
+		for (List<String> group : groups)
+		{
+			int unverified = 0;
+			for (String key : group)
+			{
+				if (!Boolean.TRUE.equals(infos.get(key).getDiscordVerified()))
+				{
+					unverified++;
+				}
+			}
+			model.addElement(Item.header(discordName(group.get(0)) + " (" + group.size() + " characters"
+				+ (unverified > 0 ? ", " + unverified + " unverified" : "") + ")", !first));
+			first = false;
+			for (String key : group)
+			{
+				MemberInfo info = infos.get(key);
+				boolean inClan = clanNames.containsKey(key);
+				model.addElement(memberItem(key, inClan ? clanNames.get(key) : info.getRsn(),
+					inClan ? titles.get(key) : null, info, inClan));
+			}
+		}
+		String note = groups.isEmpty()
+			? "No Discord user is linked to more than one character" + (loggedIn ? " in the clan." : ".")
+			: "Discord users linked to more than one character" + (loggedIn ? " in the clan" : "")
+				+ ". Unverified links come from rank-up applications, not /link.";
+		memberNote.setText(html(escape(note)));
+		memberNote.setVisible(true);
+		memberJList.setModel(model);
+		listView.revalidate();
+		listView.repaint();
+	}
+
+	private String discordName(String key)
+	{
+		MemberInfo info = infos.get(key);
+		return info == null || info.getDiscordName() == null ? "?" : info.getDiscordName();
 	}
 
 	private static boolean matches(String filter, String name, MemberInfo info)
