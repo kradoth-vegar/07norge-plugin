@@ -68,7 +68,7 @@ class RankApiClient
 
 	boolean isConfigured()
 	{
-		return config.useApi() && baseUrl() != null && !config.token().trim().isEmpty();
+		return baseUrl() != null && !config.token().trim().isEmpty();
 	}
 
 	void me(Consumer<Result<ApiResponses.Me>> callback)

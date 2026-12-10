@@ -283,7 +283,6 @@ public class Norge07Plugin extends Plugin
 		}
 		switch (event.getKey())
 		{
-			case "useApi":
 			case "token":
 				restartConnection();
 				break;
@@ -1141,11 +1140,6 @@ public class Norge07Plugin extends Plugin
 		lastLinksRefresh = 0;
 		connectedAs = null;
 
-		if (!config.useApi())
-		{
-			setStatus("Turn on \"Connect to clan bot\" in the plugin settings.");
-			return;
-		}
 		if (config.token().trim().isEmpty())
 		{
 			setStatus("Paste your token from /plugin-token hent in the plugin settings.");

@@ -580,8 +580,8 @@ class Norge07Panel extends PluginPanel
 		}
 		else
 		{
-			notConnected.setText(html("Connect to the clan bot to see members: turn on <b>Connect to clan bot</b> "
-				+ "and paste your token (from <b>/plugin-token hent</b> in Discord) in the plugin settings."));
+			notConnected.setText(html("Connect to the clan bot to see members: paste your token "
+				+ "(from <b>/plugin-token hent</b> in Discord) in the plugin settings."));
 			notConnected.setFont(FontManager.getRunescapeSmallFont());
 			notConnected.setForeground(MUTED);
 			notConnected.setVerticalAlignment(SwingConstants.TOP);

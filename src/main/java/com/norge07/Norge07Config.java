@@ -30,18 +30,6 @@ public interface Norge07Config extends Config
 	String displaySection = "display";
 
 	@ConfigItem(
-		keyName = "useApi",
-		name = "Connect to clan bot",
-		description = "Fetch approved rank-ups from the clan's Discord bot and report completed rank changes",
-		section = connectionSection,
-		position = 0
-	)
-	default boolean useApi()
-	{
-		return true;
-	}
-
-	@ConfigItem(
 		keyName = "token",
 		name = "Token",
 		description = "Your personal key from /plugin-token hent in Discord (starts with kb_)",
