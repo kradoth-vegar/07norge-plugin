@@ -416,6 +416,10 @@ class MemberEditDialog extends JDialog
 		{
 			return "Your token is no longer valid. Get a new one with /plugin-token in Discord.";
 		}
+		if (result.status == 403)
+		{
+			return "You don't have access to edit members. Ask an administrator.";
+		}
 		if (result.status == 429)
 		{
 			return "Too many requests. Wait a minute and try again.";

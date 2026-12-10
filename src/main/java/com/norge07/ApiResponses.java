@@ -17,6 +17,8 @@ final class ApiResponses
 	{
 		private String discordId;
 		private String discordName;
+		/** What this staff member may do (set under Tilgang in the bot's panel). Null from older bots. */
+		private List<String> permissions;
 	}
 
 	@Data

@@ -128,6 +128,8 @@ class Norge07Panel extends PluginPanel
 	private final Function<String, String> appLink;
 	/** Opens the edit window for a member (name, what the bot knows or null). */
 	private final BiConsumer<String, MemberInfo> onEdit;
+	/** False when the bot says this staff member may not edit members. */
+	private boolean canEdit = true;
 
 	Norge07Panel(Runnable onRefresh, Function<String, String> appLink, BiConsumer<String, MemberInfo> onEdit)
 	{
@@ -764,6 +766,19 @@ class Norge07Panel extends PluginPanel
 		}
 	}
 
+	void setCanEdit(boolean value)
+	{
+		if (value == canEdit)
+		{
+			return;
+		}
+		canEdit = value;
+		if (detailKey != null)
+		{
+			renderDetails();
+		}
+	}
+
 	private void showDetails(String key)
 	{
 		JScrollPane scroll = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, this);
@@ -836,7 +851,10 @@ class Norge07Panel extends PluginPanel
 		title.setFont(FontManager.getRunescapeBoldFont());
 		title.setForeground(Color.WHITE);
 		top.add(title, BorderLayout.CENTER);
-		top.add(smallButton("Edit", () -> onEdit.accept(name, infos.get(key))), BorderLayout.EAST);
+		if (canEdit)
+		{
+			top.add(smallButton("Edit", () -> onEdit.accept(name, infos.get(key))), BorderLayout.EAST);
+		}
 		view.add(top, BorderLayout.NORTH);
 
 		JPanel card = card(inClan ? IN_CLAN_ACCENT : OUT_ACCENT);

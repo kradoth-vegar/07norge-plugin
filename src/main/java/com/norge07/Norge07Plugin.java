@@ -1163,6 +1163,7 @@ public class Norge07Plugin extends Plugin
 			{
 				connectedAs = result.body.getDiscordName();
 				setStatus("Connected as " + connectedAs);
+				applyPermissions(result.body.getPermissions());
 			}
 			else
 			{
@@ -1546,6 +1547,21 @@ public class Norge07Plugin extends Plugin
 			{
 				connectedAs = result.body.getDiscordName();
 				setStatus("Connected as " + connectedAs);
+				applyPermissions(result.body.getPermissions());
+			}
+		});
+	}
+
+	/** Shows the Edit button only to staff who may edit members (the bot checks too). */
+	private void applyPermissions(List<String> permissions)
+	{
+		boolean canEdit = permissions == null || permissions.contains("members.edit");
+		SwingUtilities.invokeLater(() ->
+		{
+			Norge07Panel p = panel;
+			if (p != null)
+			{
+				p.setCanEdit(canEdit);
 			}
 		});
 	}
