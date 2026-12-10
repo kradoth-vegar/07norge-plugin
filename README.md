@@ -26,7 +26,7 @@ The plugin talks to the clan's own server (`discbot.vegarvedaa.no`), which is no
 
 ## What is sent to the clan bot
 
-Only when **Connect to clan bot** is on, and only for the clan set in the plugin settings (the staff member must be logged in to that clan):
+Only when **Connect to clan bot** is on, and only while the staff member is logged in to the clan 07Norge:
 
 - the clan member list as shown in *Clan Settings* (names, ranks, join dates), at most every two minutes when it changes
 - *last seen* dates read from the member list, and today's date for members in clan chat

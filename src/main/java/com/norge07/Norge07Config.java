@@ -105,30 +105,6 @@ public interface Norge07Config extends Config
 	}
 
 	@ConfigItem(
-		keyName = "clanName",
-		name = "Clan name",
-		description = "Members are only checked when you are logged in to this clan. Leave empty to turn the check off.",
-		section = connectionSection,
-		position = 6
-	)
-	default String clanName()
-	{
-		return "07Norge";
-	}
-
-	@ConfigItem(
-		keyName = "ignoredRanks",
-		name = "Ignored ranks",
-		description = "Members who already have one of these ranks (comma-separated) are removed from the list and never highlighted",
-		section = connectionSection,
-		position = 7
-	)
-	default String ignoredRanks()
-	{
-		return "Owner, Deputy Owner, General, Colonel, Administrator";
-	}
-
-	@ConfigItem(
 		keyName = "trackRanks",
 		name = "Track rank changes",
 		description = "Report manual rank changes to the bot so it remembers each member's rank, and show members who rejoined and should get their saved rank back",

@@ -289,7 +289,6 @@ public class Norge07Plugin extends Plugin
 			case "refreshSeconds":
 				restartConnection();
 				break;
-			case "ignoredRanks":
 			case "trackRanks":
 				updatePanel();
 				break;
@@ -329,7 +328,7 @@ public class Norge07Plugin extends Plugin
 			return;
 		}
 		ClanChannel channel = client.getClanChannel();
-		String clanName = config.clanName().trim();
+		String clanName = CLAN_NAME;
 		if (channel == null || channel.getName() == null || clanName.isEmpty()
 			|| !Names.key(channel.getName()).equals(Names.key(clanName)))
 		{
@@ -378,7 +377,7 @@ public class Norge07Plugin extends Plugin
 			return;
 		}
 		ClanChannel channel = client.getClanChannel();
-		String clanName = config.clanName().trim();
+		String clanName = CLAN_NAME;
 		if (channel == null || channel.getName() == null || clanName.isEmpty()
 			|| !Names.key(channel.getName()).equals(Names.key(clanName)))
 		{
@@ -421,7 +420,7 @@ public class Norge07Plugin extends Plugin
 		{
 			batch.add(line);
 		}
-		api.chat(new ApiResponses.Chat(config.clanName().trim(), localPlayerName(), batch), result ->
+		api.chat(new ApiResponses.Chat(CLAN_NAME, localPlayerName(), batch), result ->
 		{
 			if (result.status == 200 && result.body != null && Boolean.FALSE.equals(result.body.getEnabled()))
 			{
@@ -754,7 +753,7 @@ public class Norge07Plugin extends Plugin
 
 	private boolean isConfiguredClan(ClanSettings clan)
 	{
-		String clanName = config.clanName().trim();
+		String clanName = CLAN_NAME;
 		return !clanName.isEmpty() && clan.getName() != null && !clan.getMembers().isEmpty()
 			&& Names.key(clan.getName()).equals(Names.key(clanName));
 	}
@@ -901,7 +900,7 @@ public class Norge07Plugin extends Plugin
 		}
 		lastRosterSent = now;
 		rosterDirty = false;
-		api.sendRoster(new ApiResponses.RosterUpload(config.clanName().trim(), localPlayerName(), roster), result ->
+		api.sendRoster(new ApiResponses.RosterUpload(CLAN_NAME, localPlayerName(), roster), result ->
 		{
 			if (result.status != 200)
 			{
@@ -1057,13 +1056,19 @@ public class Norge07Plugin extends Plugin
 		return info == null || info.getPreviousNames() == null ? Collections.emptyList() : info.getPreviousNames();
 	}
 
+	/** Members are only checked, and data only sent, while logged in to this clan. */
+	static final String CLAN_NAME = "07Norge";
+
+	/** Staff ranks: members with these are removed from the lists and never highlighted. */
+	private static final String[] IGNORED_RANKS = {"Owner", "Deputy Owner", "General", "Colonel", "Administrator"};
+
 	private boolean isIgnoredTitle(String title)
 	{
 		if (title == null)
 		{
 			return false;
 		}
-		for (String rank : config.ignoredRanks().split(","))
+		for (String rank : IGNORED_RANKS)
 		{
 			if (Names.sameRank(rank, title))
 			{
