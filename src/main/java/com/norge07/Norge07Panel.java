@@ -118,8 +118,6 @@ class Norge07Panel extends PluginPanel
 	private Set<String> ignoredKeys = Collections.emptySet();
 	private Set<String> online = Collections.emptySet();
 	private int inactiveDays = 30;
-	/** Shown above the list when it is the saved clan list, not live data. */
-	private String sourceNote;
 	private int membersSignature;
 	/** Turns a discord.com link into one that opens in the Discord app (via the bot). */
 	private final Function<String, String> appLink;
@@ -368,9 +366,9 @@ class Norge07Panel extends PluginPanel
 	// Members tab
 
 	void updateMembers(Map<String, String> clanNames, Map<String, String> titles, Map<String, MemberInfo> infos,
-		Map<String, String> lastSeen, Set<String> online, int inactiveDays, String sourceNote, Set<String> ignoredKeys)
+		Map<String, String> lastSeen, Set<String> online, int inactiveDays, Set<String> ignoredKeys)
 	{
-		int signature = Objects.hash(clanNames, titles, infos, lastSeen, online, inactiveDays, sourceNote, ignoredKeys);
+		int signature = Objects.hash(clanNames, titles, infos, lastSeen, online, inactiveDays, ignoredKeys);
 		if (signature == membersSignature)
 		{
 			return;
@@ -383,7 +381,6 @@ class Norge07Panel extends PluginPanel
 		this.lastSeen = lastSeen;
 		this.online = online;
 		this.inactiveDays = inactiveDays;
-		this.sourceNote = sourceNote;
 		rebuildMembers();
 		if (detailKey != null)
 		{
@@ -462,7 +459,7 @@ class Norge07Panel extends PluginPanel
 		String note;
 		if (loggedIn)
 		{
-			note = sourceNote;
+			note = null;
 			String label = mode == FILTER_ALL ? "In the clan" : String.valueOf(filterBox.getSelectedItem())
 				.replace("...", String.valueOf(daysSpinner.getValue())).replace(" (marked yellow)", " (" + inactiveDays + "+ days)");
 			model.addElement(Item.header(label + " (" + inClan.size() + ")", false));

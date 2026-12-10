@@ -93,8 +93,6 @@ public class Norge07Plugin extends Plugin
 	private static final int MAX_LAST_SEEN_PER_REPORT = 2000;
 	/** Send the clan list to the bot at most this often when it changes. */
 	private static final long ROSTER_SEND_INTERVAL_MS = 2 * 60_000;
-	private static final java.time.format.DateTimeFormatter ROSTER_TIME =
-		java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.ENGLISH);
 
 	@Inject
 	private Client client;
@@ -1554,7 +1552,6 @@ public class Norge07Plugin extends Plugin
 		Map<String, String> titles = currentTitleByKey;
 		Map<String, String> clanNames = clanNamesByKey;
 		Map<String, String> memberTitles = titles;
-		String sourceNote = null;
 		ApiResponses.Roster roster = savedRoster;
 		if (clanNames.isEmpty() && roster != null && roster.getMembers() != null && !roster.getMembers().isEmpty())
 		{
@@ -1569,10 +1566,6 @@ public class Norge07Plugin extends Plugin
 			}
 			clanNames = names;
 			memberTitles = rosterTitles;
-			sourceNote = "Clan list from " + rosterTime(roster.getUpdatedAt())
-				+ (roster.getUpdatedBy() != null && roster.getUpdatedBy().getDiscordName() != null
-					? " (seen by " + roster.getUpdatedBy().getDiscordName() + ")" : "")
-				+ ". Log in for live data.";
 		}
 		Map<String, MemberInfo> infos = membersInfoByKey;
 		Map<String, String> lastSeen = mergedLastSeen();
@@ -1580,7 +1573,6 @@ public class Norge07Plugin extends Plugin
 		int inactiveDays = config.inactiveDays();
 		Map<String, String> finalClanNames = clanNames;
 		Map<String, String> finalMemberTitles = memberTitles;
-		String finalSourceNote = sourceNote;
 		Set<String> ignoredKeys = new HashSet<>();
 		for (Map.Entry<String, String> entry : finalMemberTitles.entrySet())
 		{
@@ -1597,22 +1589,9 @@ public class Norge07Plugin extends Plugin
 			p.setConnected(connected);
 			if (connected)
 			{
-				p.updateMembers(finalClanNames, finalMemberTitles, infos, lastSeen, online, inactiveDays, finalSourceNote,
-					ignoredKeys);
+				p.updateMembers(finalClanNames, finalMemberTitles, infos, lastSeen, online, inactiveDays, ignoredKeys);
 			}
 		});
-	}
-
-	private static String rosterTime(String iso)
-	{
-		try
-		{
-			return Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).format(ROSTER_TIME);
-		}
-		catch (RuntimeException e)
-		{
-			return "earlier";
-		}
 	}
 
 	private void chat(String message)
