@@ -150,6 +150,7 @@ public class Norge07Plugin extends Plugin
 	private volatile Map<String, MemberNotes> notesByKey = Collections.emptyMap();
 	/** Everything the bot knows per member (GET /members), keyed like the others. */
 	private volatile Map<String, MemberInfo> membersInfoByKey = Collections.emptyMap();
+	private MemberEditDialog editDialog;
 	/** Display name of every clan member right now, keyed like the others. Empty when logged out. */
 	private volatile Map<String, String> clanNamesByKey = Collections.emptyMap();
 	/** Last seen dates collected by this client: key → {name, YYYY-MM-DD}. */
@@ -219,7 +220,7 @@ public class Norge07Plugin extends Plugin
 	{
 		overlayManager.add(overlay);
 
-		panel = new Norge07Panel(this::refreshNow, api::appLink);
+		panel = new Norge07Panel(this::refreshNow, api::appLink, this::openEditor);
 		// The game's own "changed name" icon from the friends list.
 		spriteManager.getSpriteAsync(net.runelite.api.gameval.SpriteID.FRIENDS_CHANGED_NAME, 0,
 			image -> SwingUtilities.invokeLater(() -> Norge07Panel.setPreviousNameIcon(image)));
@@ -239,6 +240,12 @@ public class Norge07Plugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
+		MemberEditDialog dialog = editDialog;
+		editDialog = null;
+		if (dialog != null)
+		{
+			SwingUtilities.invokeLater(dialog::dispose);
+		}
 		overlayManager.remove(overlay);
 		clientToolbar.removeNavigation(navButton);
 		cancelRefresh();
@@ -1173,6 +1180,23 @@ public class Norge07Plugin extends Plugin
 			refreshTask.cancel(false);
 			refreshTask = null;
 		}
+	}
+
+	/** Opens (or reopens) the window for editing a member's Discord link, 07Modge link and notes. Runs on the EDT. */
+	private void openEditor(String rsn, MemberInfo info)
+	{
+		if (editDialog != null)
+		{
+			editDialog.dispose();
+		}
+		MemberInfo current = info;
+		if (current == null)
+		{
+			current = new MemberInfo();
+			current.setRsn(rsn);
+		}
+		editDialog = new MemberEditDialog(SwingUtilities.getWindowAncestor(panel), rsn, current, api, this::refreshNow);
+		editDialog.setVisible(true);
 	}
 
 	private void refreshNow()

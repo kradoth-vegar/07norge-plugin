@@ -2,6 +2,7 @@ package com.norge07;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.GridLayout;
@@ -27,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -34,6 +36,7 @@ import javax.swing.DefaultListModel;
 import javax.swing.DefaultListSelectionModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.Box;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -89,7 +92,9 @@ class Norge07Panel extends PluginPanel
 		}
 	};
 	private final JLabel memberNote = new JLabel();
-	private final JPanel listView = new JPanel(new BorderLayout(0, 6));
+	/** "In the clan (n) - x online" above the search field. */
+	private final JLabel memberSummary = new JLabel();
+	private final JPanel listView = new JPanel(new BorderLayout(0, 4));
 	private final JPanel membersContent = new JPanel(new BorderLayout());
 	private final IconTextField search = new IconTextField();
 
@@ -121,10 +126,13 @@ class Norge07Panel extends PluginPanel
 	private int membersSignature;
 	/** Turns a discord.com link into one that opens in the Discord app (via the bot). */
 	private final Function<String, String> appLink;
+	/** Opens the edit window for a member (name, what the bot knows or null). */
+	private final BiConsumer<String, MemberInfo> onEdit;
 
-	Norge07Panel(Runnable onRefresh, Function<String, String> appLink)
+	Norge07Panel(Runnable onRefresh, Function<String, String> appLink, BiConsumer<String, MemberInfo> onEdit)
 	{
 		this.appLink = appLink;
+		this.onEdit = onEdit;
 		setLayout(new BorderLayout(0, 8));
 		setBorder(new EmptyBorder(10, 10, 10, 10));
 
@@ -245,33 +253,50 @@ class Norge07Panel extends PluginPanel
 
 		memberNote.setFont(FontManager.getRunescapeSmallFont());
 		memberNote.setForeground(MUTED);
+		memberNote.setBorder(new EmptyBorder(0, 0, 4, 0));
 
 		filterBox.setToolTipText("Filter the member list");
 		filterBox.setFocusable(false);
 		filterBox.addActionListener(e ->
 		{
 			boolean days = filterBox.getSelectedIndex() == FILTER_DAYS;
-			daysSpinner.setVisible(days);
-			daysLabel.setVisible(days);
+			daysSpinner.getParent().setVisible(days);
+			listView.revalidate();
 			rebuildMembers();
 		});
 		daysSpinner.setToolTipText("Show members not seen for at least this many days");
 		daysSpinner.addChangeListener(e -> rebuildMembers());
 		daysLabel.setFont(FontManager.getRunescapeSmallFont());
 		daysLabel.setForeground(MUTED);
-		daysSpinner.setVisible(false);
-		daysLabel.setVisible(false);
 
 		JPanel daysRow = new JPanel(new BorderLayout(6, 0));
 		daysRow.add(daysSpinner, BorderLayout.WEST);
 		daysRow.add(daysLabel, BorderLayout.CENTER);
 
-		JPanel controls = new JPanel(new GridLayout(0, 1, 0, 4));
-		controls.add(search);
-		controls.add(filterBox);
-		controls.add(daysRow);
+		memberSummary.setFont(FontManager.getRunescapeBoldFont());
+		memberSummary.setBorder(new EmptyBorder(0, 2, 2, 0));
+		// Text before measuring, so the row gets its full height.
+		memberSummary.setText("In the clan");
+		daysRow.setBorder(new EmptyBorder(4, 0, 0, 0));
+		daysRow.setVisible(false);
 
-		JPanel center = new JPanel(new BorderLayout(0, 6));
+		// BoxLayout so the hidden days row takes no space.
+		JPanel controls = new JPanel();
+		controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
+		for (JComponent c : new JComponent[]{memberSummary, search, filterBox, daysRow})
+		{
+			c.setAlignmentX(Component.LEFT_ALIGNMENT);
+			// The days row is hidden at this point, so measure the spinner instead.
+			int height = c == daysRow ? 4 + daysSpinner.getPreferredSize().height : c.getPreferredSize().height;
+			c.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
+			if (c == search || c == filterBox)
+			{
+				controls.add(Box.createVerticalStrut(4));
+			}
+			controls.add(c);
+		}
+
+		JPanel center = new JPanel(new BorderLayout(0, 0));
 		center.add(memberNote, BorderLayout.NORTH);
 		center.add(memberJList, BorderLayout.CENTER);
 		listView.add(controls, BorderLayout.NORTH);
@@ -388,6 +413,27 @@ class Norge07Panel extends PluginPanel
 		}
 	}
 
+	private void updateSummary(boolean loggedIn)
+	{
+		if (!loggedIn)
+		{
+			memberSummary.setText("Known by the bot (" + infos.size() + ")");
+			return;
+		}
+		int onlineCount = 0;
+		for (String key : clanNames.keySet())
+		{
+			if (online.contains(key))
+			{
+				onlineCount++;
+			}
+		}
+		// Online is only known while logged in; the saved clan list has none.
+		memberSummary.setText(onlineCount == 0
+			? "In the clan (" + clanNames.size() + ")"
+			: html("In the clan (" + clanNames.size() + ") - <font color='#3cdc5a'>" + onlineCount + " online</font>"));
+	}
+
 	/** True when the member passes the chosen filter (search text is checked separately). */
 	private boolean passesFilter(int mode, String key)
 	{
@@ -398,6 +444,7 @@ class Norge07Panel extends PluginPanel
 			case FILTER_INACTIVE:
 				return notSeenFor(key, inactiveDays);
 			case FILTER_DAYS:
+				// The chosen number of days or more.
 				return notSeenFor(key, (Integer) daysSpinner.getValue());
 			default:
 				return true;
@@ -420,6 +467,7 @@ class Norge07Panel extends PluginPanel
 		String filter = search.getText() == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
 		boolean loggedIn = !clanNames.isEmpty();
 		int mode = Math.max(0, filterBox.getSelectedIndex());
+		updateSummary(loggedIn);
 
 		List<String> inClan = new ArrayList<>();
 		for (Map.Entry<String, String> entry : clanNames.entrySet())
@@ -462,7 +510,10 @@ class Norge07Panel extends PluginPanel
 			note = null;
 			String label = mode == FILTER_ALL ? "In the clan" : String.valueOf(filterBox.getSelectedItem())
 				.replace("...", String.valueOf(daysSpinner.getValue())).replace(" (marked yellow)", " (" + inactiveDays + "+ days)");
-			model.addElement(Item.header(label + " (" + inClan.size() + ")", false));
+			if (mode != FILTER_ALL)
+			{
+				model.addElement(Item.header(label + " (" + inClan.size() + ")", false));
+			}
 			for (String key : inClan)
 			{
 				model.addElement(memberItem(key, clanNames.get(key), titles.get(key), infos.get(key), true));
@@ -475,7 +526,11 @@ class Norge07Panel extends PluginPanel
 		else
 		{
 			note = "Log in to see who is in the clan. Showing everyone the bot knows about.";
-			model.addElement(Item.header("Known by the bot (" + notInClan.size() + ")", false));
+			if (mode != FILTER_ALL)
+			{
+				model.addElement(Item.header(String.valueOf(filterBox.getSelectedItem())
+					.replace("...", String.valueOf(daysSpinner.getValue())) + " (" + notInClan.size() + ")", false));
+			}
 		}
 		for (String key : notInClan)
 		{
@@ -491,15 +546,15 @@ class Norge07Panel extends PluginPanel
 	}
 
 	/**
-	 * Members linked to the same Discord user, grouped under that user. Includes unverified links
+	 * Clan members linked to the same Discord user, grouped under that user. Includes unverified links
 	 * (from rank-up applications), since applying for several characters is worth seeing too.
-	 * Only characters in the clan count when logged in; otherwise everyone the bot knows.
+	 * Characters that are not in the clan (left, or not seen in the clan list) are left out.
 	 */
 	private void rebuildSameDiscord(String filter, boolean loggedIn)
 	{
 		Map<String, List<String>> byDiscord = new LinkedHashMap<>();
-		Set<String> keys = loggedIn ? clanNames.keySet() : infos.keySet();
-		for (String key : keys)
+		// Only characters that are in the clan right now; leavers never form a group.
+		for (String key : clanNames.keySet())
 		{
 			MemberInfo info = infos.get(key);
 			if (info == null || info.getDiscordId() == null)
@@ -519,7 +574,7 @@ class Norge07Panel extends PluginPanel
 			for (String key : group)
 			{
 				MemberInfo info = infos.get(key);
-				hit |= matches(filter, loggedIn ? clanNames.get(key) : info.getRsn(), info);
+				hit |= matches(filter, clanNames.get(key), info);
 			}
 			if (hit)
 			{
@@ -546,16 +601,14 @@ class Norge07Panel extends PluginPanel
 			first = false;
 			for (String key : group)
 			{
-				MemberInfo info = infos.get(key);
-				boolean inClan = clanNames.containsKey(key);
-				model.addElement(memberItem(key, inClan ? clanNames.get(key) : info.getRsn(),
-					inClan ? titles.get(key) : null, info, inClan));
+				model.addElement(memberItem(key, clanNames.get(key), titles.get(key), infos.get(key), true));
 			}
 		}
-		String note = groups.isEmpty()
-			? "No Discord user is linked to more than one character" + (loggedIn ? " in the clan." : ".")
-			: "Discord users linked to more than one character" + (loggedIn ? " in the clan" : "")
-				+ ". Unverified links come from rank-up applications, not /link.";
+		String note = !loggedIn
+			? "Log in to see who is in the clan."
+			: groups.isEmpty()
+			? "No Discord user is linked to more than one character in the clan."
+			: "Discord users linked to more than one character in the clan. Unverified links come from rank-up applications, not /link.";
 		memberNote.setText(html(escape(note)));
 		memberNote.setVisible(true);
 		memberJList.setModel(model);
@@ -783,6 +836,7 @@ class Norge07Panel extends PluginPanel
 		title.setFont(FontManager.getRunescapeBoldFont());
 		title.setForeground(Color.WHITE);
 		top.add(title, BorderLayout.CENTER);
+		top.add(smallButton("Edit", () -> onEdit.accept(name, infos.get(key))), BorderLayout.EAST);
 		view.add(top, BorderLayout.NORTH);
 
 		JPanel card = card(inClan ? IN_CLAN_ACCENT : OUT_ACCENT);

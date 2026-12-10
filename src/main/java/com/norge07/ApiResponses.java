@@ -78,6 +78,14 @@ final class ApiResponses
 		private List<MemberNotes> notes;
 	}
 
+	/** Reply from POST /member/...: the member after the change (null when the bot no longer knows anything). */
+	@Data
+	static class MemberUpdate
+	{
+		private boolean ok;
+		private MemberInfo member;
+	}
+
 	@Data
 	static class Members
 	{

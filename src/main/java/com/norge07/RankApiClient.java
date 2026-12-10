@@ -162,8 +162,22 @@ class RankApiClient
 		post("restored", body, callback);
 	}
 
+	/**
+	 * Edits a member (path link, modge, note or note-delete under /member/). The reply holds the member as the
+	 * bot knows it after the change.
+	 */
+	void editMember(String path, Object body, Consumer<Result<ApiResponses.MemberUpdate>> callback)
+	{
+		post("member/" + path, body, ApiResponses.MemberUpdate.class, callback);
+	}
+
 	/** POSTs {@code body} as JSON; the reply ({"ok": true} or an error) is parsed into {@link ApiResponses.Error}. */
 	private void post(String path, Object body, Consumer<Result<ApiResponses.Error>> callback)
+	{
+		post(path, body, ApiResponses.Error.class, callback);
+	}
+
+	private <T> void post(String path, Object body, Class<T> type, Consumer<Result<T>> callback)
 	{
 		HttpUrl url = url(path);
 		if (url == null)
@@ -174,7 +188,7 @@ class RankApiClient
 		Request request = baseRequest(url)
 			.post(RequestBody.create(JSON, gson.toJson(body)))
 			.build();
-		execute(request, ApiResponses.Error.class, callback);
+		execute(request, type, callback);
 	}
 
 	private Request.Builder baseRequest(HttpUrl url)
@@ -292,6 +306,6 @@ class RankApiClient
 		{
 			builder.removePathSegment(base.pathSegments().size() - 1);
 		}
-		return builder.addPathSegment(path).build();
+		return builder.addPathSegments(path).build();
 	}
 }
