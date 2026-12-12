@@ -29,6 +29,13 @@ public interface Norge07Config extends Config
 	)
 	String displaySection = "display";
 
+	@ConfigSection(
+		name = "Notifications",
+		description = "Messages in the chat box",
+		position = 2
+	)
+	String notificationSection = "notifications";
+
 	@ConfigItem(
 		keyName = "token",
 		name = "Token",
@@ -153,5 +160,29 @@ public interface Norge07Config extends Config
 	default Color inactiveColor()
 	{
 		return new Color(255, 225, 40, 255);
+	}
+
+	@ConfigItem(
+		keyName = "announceRankUps",
+		name = "Announce approved rank ups",
+		description = "Show a message in the chat box when a rank up is approved in Discord and is waiting to be given in game",
+		section = notificationSection,
+		position = 0
+	)
+	default boolean announceRankUps()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "announceColor",
+		name = "Message colour",
+		description = "Colour of the rank up messages in the chat box",
+		section = notificationSection,
+		position = 1
+	)
+	default Color announceColor()
+	{
+		return new Color(255, 144, 0);
 	}
 }

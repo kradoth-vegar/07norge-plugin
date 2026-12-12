@@ -2,6 +2,7 @@ package com.norge07;
 
 import lombok.extern.slf4j.Slf4j;
 import com.google.inject.Provides;
+import java.awt.Color;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.time.Instant;
@@ -10,6 +11,8 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,6 +31,7 @@ import javax.swing.SwingUtilities;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.IndexedSprite;
 import net.runelite.api.Player;
 import net.runelite.api.clan.ClanMember;
 import net.runelite.api.clan.ClanChannel;
@@ -55,6 +59,7 @@ import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.ColorUtil;
 import net.runelite.client.util.ImageUtil;
 import net.runelite.client.util.Text;
 
@@ -125,6 +130,12 @@ public class Norge07Plugin extends Plugin
 	private NavigationButton navButton;
 	private ScheduledFuture<?> refreshTask;
 	private ScheduledFuture<?> chatTask;
+	/** The delayed "new rank ups" message, if one is waiting to be shown. */
+	private ScheduledFuture<?> announceTask;
+	/** True when new approved applications have been seen but not yet announced in the chat box. */
+	private volatile boolean announcePending;
+	/** True from the login screen until the player is in game again (not set by world hops or loading). */
+	private boolean freshLogin = true;
 	/** Clan chat lines waiting to be sent to the bot. */
 	private final ConcurrentLinkedQueue<ApiResponses.ChatLine> chatQueue = new ConcurrentLinkedQueue<>();
 	/** While no Discord channel is chosen, the bot says so and we wait before sending again. */
@@ -174,6 +185,11 @@ public class Norge07Plugin extends Plugin
 	private final Set<String> reportsInFlight = ConcurrentHashMap.newKeySet();
 	private final Map<String, Long> reportRetryAt = new ConcurrentHashMap<>();
 	private final Set<String> reportsFailed = ConcurrentHashMap.newKeySet();
+	/** Applications already announced in the chat box this session. */
+	private final Set<String> announcedRankUps = ConcurrentHashMap.newKeySet();
+	private static final int ANNOUNCE_DELAY_SECONDS = 10;
+	/** Index of the Norwegian flag among the chat icons, or -1 before it is added. */
+	private int chatIconIndex = -1;
 	/** When each pending member was first seen missing from the clan (key → millis). */
 	private final Map<String, Long> missingSince = new ConcurrentHashMap<>();
 	/** When we first saw a pending member already holding the approved rank. */
@@ -254,10 +270,16 @@ public class Norge07Plugin extends Plugin
 			chatTask.cancel(false);
 			chatTask = null;
 		}
+		if (announceTask != null)
+		{
+			announceTask.cancel(false);
+			announceTask = null;
+		}
 		chatQueue.clear();
 		chatPausedUntil = 0;
 
 		pendingByKey = Collections.emptyMap();
+		announcedRankUps.clear();
 		restoreByKey = Collections.emptyMap();
 		storedByKey = Collections.emptyMap();
 		linksByKey = Collections.emptyMap();
@@ -299,6 +321,24 @@ public class Norge07Plugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
+		if (event.getGameState() == GameState.LOGGED_IN)
+		{
+			loadChatIcon();
+			if (freshLogin)
+			{
+				freshLogin = false;
+				// Remind on every login while approved applications are still waiting.
+				if (hasWaitingRankUps())
+				{
+					announcePending = true;
+				}
+			}
+			scheduleAnnounce();
+		}
+		if (event.getGameState() == GameState.LOGIN_SCREEN)
+		{
+			freshLogin = true;
+		}
 		if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
 			selectedKey = null;
@@ -1137,6 +1177,7 @@ public class Norge07Plugin extends Plugin
 	{
 		cancelRefresh();
 		pendingByKey = Collections.emptyMap();
+		announcedRankUps.clear();
 		restoreByKey = Collections.emptyMap();
 		storedByKey = Collections.emptyMap();
 		linksByKey = Collections.emptyMap();
@@ -1270,6 +1311,7 @@ public class Norge07Plugin extends Plugin
 				}
 			}
 			pendingByKey = Collections.unmodifiableMap(map);
+			announceRankUps(map.values());
 			// Forget failed application reports for applications that are gone; rank reports are kept for the session.
 			reportsFailed.removeIf(id -> isApplicationReport(id) && !ids.contains(applicationIdOf(id)));
 			reportRetryAt.keySet().removeIf(id -> isApplicationReport(id) && !ids.contains(applicationIdOf(id)));
@@ -1632,6 +1674,124 @@ public class Norge07Plugin extends Plugin
 				p.updateMembers(finalClanNames, finalMemberTitles, infos, lastSeen, online, inactiveDays, ignoredKeys);
 			}
 		});
+	}
+
+	/**
+	 * Tells the staff member in the chat box that approved applications wait to be given in game:
+	 * once after connecting if any wait, then once each time new ones are approved.
+	 */
+	private void announceRankUps(Collection<PendingRankUp> pending)
+	{
+		boolean anyNew = false;
+		for (PendingRankUp rankUp : pending)
+		{
+			if (rankUp.isRestore() || isIgnored(Names.key(rankUp.getRsn())))
+			{
+				continue;
+			}
+			if (announcedRankUps.add(rankUp.getApplicationId()))
+			{
+				anyNew = true;
+			}
+		}
+		if (anyNew && config.announceRankUps())
+		{
+			announcePending = true;
+			scheduleAnnounce();
+		}
+	}
+
+	/** True when at least one approved application waits to be given in game (leaders not counted). */
+	private boolean hasWaitingRankUps()
+	{
+		for (PendingRankUp rankUp : pendingByKey.values())
+		{
+			if (!rankUp.isRestore() && !isIgnored(Names.key(rankUp.getRsn())))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Shows the waiting message ANNOUNCE_DELAY_SECONDS after the player is in game, so it is not lost
+	 * among the messages shown when logging in. Before login it waits; the login starts the countdown.
+	 */
+	private void scheduleAnnounce()
+	{
+		if (!announcePending || client.getGameState() != GameState.LOGGED_IN
+			|| (announceTask != null && !announceTask.isDone()))
+		{
+			return;
+		}
+		announceTask = executor.schedule(() -> clientThread.invokeLater(() ->
+		{
+			if (!announcePending || client.getGameState() != GameState.LOGGED_IN)
+			{
+				return;
+			}
+			announcePending = false;
+			if (config.announceRankUps())
+			{
+				chat(config.announceColor(), "Nye rank ups venter");
+			}
+		}), ANNOUNCE_DELAY_SECONDS, TimeUnit.SECONDS);
+	}
+
+	private void chat(Color color, String message)
+	{
+		clientThread.invokeLater(() ->
+		{
+			loadChatIcon();
+			String text = ColorUtil.wrapWithColorTag("[07Norge] " + Text.escapeJagex(message), color)
+				+ (chatIconIndex >= 0 ? " <img=" + chatIconIndex + ">" : "");
+			chatMessageManager.queue(QueuedMessage.builder()
+				.type(ChatMessageType.CONSOLE)
+				.runeLiteFormattedMessage(text)
+				.build());
+		});
+	}
+
+	/**
+	 * The Norwegian flag at 16 x 12 pixels: red with a white Nordic cross and a blue cross inside it.
+	 * Columns 4 | 1 | 2 | 1 | 8 and rows 4 | 1 | 2 | 1 | 4, close to the real 6:1:2:1:12 proportions.
+	 */
+	private static BufferedImage norwegianFlag()
+	{
+		final int red = 0xFFBA0C2F;
+		final int white = 0xFFFFFFFF;
+		final int blue = 0xFF00205B;
+		BufferedImage flag = new BufferedImage(16, 12, BufferedImage.TYPE_INT_ARGB);
+		for (int x = 0; x < 16; x++)
+		{
+			for (int y = 0; y < 12; y++)
+			{
+				boolean blueCross = (x == 5 || x == 6) || (y == 5 || y == 6);
+				boolean whiteCross = (x >= 4 && x <= 7) || (y >= 4 && y <= 7);
+				flag.setRGB(x, y, blueCross ? blue : whiteCross ? white : red);
+			}
+		}
+		return flag;
+	}
+
+	/** Adds a small Norwegian flag to the chat icons once, so messages can show it with an img tag. */
+	private void loadChatIcon()
+	{
+		if (chatIconIndex >= 0)
+		{
+			return;
+		}
+		IndexedSprite[] modIcons = client.getModIcons();
+		if (modIcons == null)
+		{
+			return;
+		}
+		BufferedImage image = norwegianFlag();
+		IndexedSprite[] icons = Arrays.copyOf(modIcons, modIcons.length + 1);
+		icons[modIcons.length] = ImageUtil.getImageIndexedSprite(image, client);
+		client.setModIcons(icons);
+		chatIconIndex = modIcons.length;
 	}
 
 	private void chat(String message)
