@@ -164,6 +164,14 @@ public class Norge07Plugin extends Plugin
 	private MemberEditDialog editDialog;
 	/** Display name of every clan member right now, keyed like the others. Empty when logged out. */
 	private volatile Map<String, String> clanNamesByKey = Collections.emptyMap();
+	/**
+	 * Set while the logged-in account is not in 07Norge: the other clan's name, or "" when it has no clan.
+	 * Everything in the plugin is then turned off for that account. Null otherwise (and when logged out).
+	 */
+	private volatile String otherClan;
+	private int noClanTicks;
+	/** Game ticks logged in without clan settings before the account counts as not being in a clan. */
+	private static final int NO_CLAN_TICKS = 10;
 	/** Last seen dates collected by this client: key → {name, YYYY-MM-DD}. */
 	private final Map<String, String[]> lastSeenLocal = new ConcurrentHashMap<>();
 	/** The last seen date the bot has accepted for each member, so it is not sent again. */
@@ -341,6 +349,8 @@ public class Norge07Plugin extends Plugin
 		}
 		if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
+			otherClan = null;
+			noClanTicks = 0;
 			selectedKey = null;
 			lastMembers = null;
 			currentTitleByKey = Collections.emptyMap();
@@ -518,7 +528,26 @@ public class Norge07Plugin extends Plugin
 		ClanSettings clan = client.getClanSettings();
 		if (clan == null)
 		{
+			// Clan settings can be missing for a moment after login; only then is the account without a clan.
+			if (client.getGameState() == GameState.LOGGED_IN && ++noClanTicks >= NO_CLAN_TICKS && otherClan == null)
+			{
+				setOtherClan("");
+			}
 			return;
+		}
+		noClanTicks = 0;
+		if (clan.getName() != null && !Names.key(clan.getName()).equals(Names.key(CLAN_NAME)))
+		{
+			String name = Text.removeTags(clan.getName()).replace('\u00a0', ' ');
+			if (!name.equals(otherClan))
+			{
+				setOtherClan(name);
+			}
+			return;
+		}
+		if (otherClan != null)
+		{
+			setOtherClan(null);
 		}
 
 		// The rank window names the member it is for; that is who you are changing.
@@ -783,6 +812,26 @@ public class Norge07Plugin extends Plugin
 		{
 			return null;
 		}
+	}
+
+	/** True while the logged-in account is not in 07Norge: the plugin shows and sends nothing for it. */
+	boolean isNotInClan()
+	{
+		return otherClan != null;
+	}
+
+	private void setOtherClan(String name)
+	{
+		otherClan = name;
+		if (name != null)
+		{
+			// Nothing from another clan is kept or shown.
+			selectedKey = null;
+			lastMembers = null;
+			currentTitleByKey = Collections.emptyMap();
+			clanNamesByKey = Collections.emptyMap();
+		}
+		updatePanel();
 	}
 
 	private boolean isConfiguredClan(ClanSettings clan)
@@ -1664,8 +1713,10 @@ public class Norge07Plugin extends Plugin
 			}
 		}
 		boolean connected = api.isConfigured();
+		String notInClan = otherClan;
 		SwingUtilities.invokeLater(() ->
 		{
+			p.setNotInClan(notInClan);
 			p.update(status, items, titles);
 			// Nothing about members is shown until the plugin is connected to the clan bot.
 			p.setConnected(connected);
@@ -1720,14 +1771,14 @@ public class Norge07Plugin extends Plugin
 	 */
 	private void scheduleAnnounce()
 	{
-		if (!announcePending || client.getGameState() != GameState.LOGGED_IN
+		if (!announcePending || client.getGameState() != GameState.LOGGED_IN || otherClan != null
 			|| (announceTask != null && !announceTask.isDone()))
 		{
 			return;
 		}
 		announceTask = executor.schedule(() -> clientThread.invokeLater(() ->
 		{
-			if (!announcePending || client.getGameState() != GameState.LOGGED_IN)
+			if (!announcePending || client.getGameState() != GameState.LOGGED_IN || otherClan != null)
 			{
 				return;
 			}

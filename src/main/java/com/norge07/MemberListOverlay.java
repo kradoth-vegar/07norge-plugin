@@ -63,6 +63,10 @@ class MemberListOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
+		if (plugin.isNotInClan())
+		{
+			return null;
+		}
 		Widget nameColumn = client.getWidget(InterfaceID.ClansMembers.NAME);
 		if (nameColumn == null || nameColumn.isHidden())
 		{

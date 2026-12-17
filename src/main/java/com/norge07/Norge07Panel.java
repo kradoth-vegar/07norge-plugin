@@ -109,6 +109,11 @@ class Norge07Panel extends PluginPanel
 	private final JSpinner daysSpinner = new JSpinner(new SpinnerNumberModel(30, 1, 3650, 1));
 	private final JLabel daysLabel = new JLabel("days or more");
 	private MaterialTab rankUpTab;
+	private MaterialTabGroup tabs;
+	private JPanel display;
+	/** Shown instead of the tabs when the logged-in account is not in 07Norge. */
+	private final JLabel notInClanLabel = new JLabel();
+	private String notInClan;
 	private MaterialTab membersTab;
 
 	/** Member shown in the details view, by {@link Names#key(String)}; null shows the list. */
@@ -153,8 +158,8 @@ class Norge07Panel extends PluginPanel
 		refresh.addActionListener(e -> onRefresh.run());
 		header.add(refresh, BorderLayout.SOUTH);
 
-		JPanel display = new JPanel(new BorderLayout());
-		MaterialTabGroup tabs = new MaterialTabGroup(display);
+		display = new JPanel(new BorderLayout());
+		tabs = new MaterialTabGroup(display);
 		tabs.setLayout(new GridLayout(1, 0, 6, 0));
 		tabs.setBorder(new EmptyBorder(4, 0, 6, 0));
 
@@ -167,6 +172,11 @@ class Norge07Panel extends PluginPanel
 		JPanel top = new JPanel(new BorderLayout());
 		top.add(header, BorderLayout.NORTH);
 		top.add(tabs, BorderLayout.SOUTH);
+		notInClanLabel.setFont(FontManager.getRunescapeSmallFont());
+		notInClanLabel.setForeground(MUTED);
+		notInClanLabel.setBorder(new EmptyBorder(10, 0, 0, 0));
+		notInClanLabel.setVisible(false);
+		top.add(notInClanLabel, BorderLayout.CENTER);
 
 		add(top, BorderLayout.NORTH);
 		add(display, BorderLayout.CENTER);
@@ -795,6 +805,32 @@ class Norge07Panel extends PluginPanel
 	private final JLabel notConnected = new JLabel();
 
 	/** Hides the member list (and shows how to connect) while the plugin is not connected to the clan bot. */
+	/**
+	 * Turns the panel off while the logged-in account is not in 07Norge.
+	 * clanName is the other clan's name, "" for an account without a clan, or null to turn the panel back on.
+	 */
+	void setNotInClan(String clanName)
+	{
+		if (java.util.Objects.equals(clanName, notInClan))
+		{
+			return;
+		}
+		notInClan = clanName;
+		boolean off = clanName != null;
+		if (off)
+		{
+			String where = clanName.isEmpty() ? "This account is not in a clan."
+				: "This account is in the clan <b>" + escape(clanName) + "</b>.";
+			notInClanLabel.setText(html("<b><font color='#ffffff'>Not in 07Norge</font></b><br>" + where
+				+ "<br>The plugin is turned off until you log in on an account in 07Norge."));
+		}
+		notInClanLabel.setVisible(off);
+		tabs.setVisible(!off);
+		display.setVisible(!off);
+		revalidate();
+		repaint();
+	}
+
 	void setConnected(boolean value)
 	{
 		if (value == connected)
