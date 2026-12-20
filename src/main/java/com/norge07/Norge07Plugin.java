@@ -66,7 +66,7 @@ import net.runelite.client.util.Text;
 @Slf4j
 @PluginDescriptor(
 	name = "07Norge Staff",
-	description = "Clan tools for 07Norge: approved rank-ups, member list with notes and last seen, chat log and Discord linking",
+	description = "Clan staff tools for 07Norge",
 	tags = {"clan", "rank", "discord", "07norge"}
 )
 public class Norge07Plugin extends Plugin
@@ -129,6 +129,16 @@ public class Norge07Plugin extends Plugin
 	private Norge07Panel panel;
 	private NavigationButton navButton;
 	private ScheduledFuture<?> refreshTask;
+	/**
+	 * Live updates: while connected, a /pending/wait call is always open, so rank-ups approved in Discord
+	 * or given by another staff member show for everyone within a few seconds instead of after the next refresh.
+	 */
+	private static final long LIVE_RETRY_MS = 30_000;
+	private volatile int liveGeneration;
+	private volatile okhttp3.Call liveCall;
+	private volatile ScheduledFuture<?> liveRetryTask;
+	/** Version of the pending list last received, so the bot only answers /pending/wait when it changes. */
+	private volatile String pendingVersion;
 	private ScheduledFuture<?> chatTask;
 	/** The delayed "new rank ups" message, if one is waiting to be shown. */
 	private ScheduledFuture<?> announceTask;
@@ -1234,6 +1244,7 @@ public class Norge07Plugin extends Plugin
 		membersInfoByKey = Collections.emptyMap();
 		lastLinksRefresh = 0;
 		connectedAs = null;
+		pendingVersion = null;
 
 		if (config.token().trim().isEmpty())
 		{
@@ -1262,10 +1273,67 @@ public class Norge07Plugin extends Plugin
 		});
 
 		refreshTask = executor.scheduleWithFixedDelay(this::safeRefresh, 0, REFRESH_SECONDS, TimeUnit.SECONDS);
+		startLive();
+	}
+
+	private void startLive()
+	{
+		pollLive(++liveGeneration);
+	}
+
+	/** Keeps one /pending/wait call open; each answer is applied and the next call started. */
+	private void pollLive(int generation)
+	{
+		if (generation != liveGeneration || !api.isConfigured())
+		{
+			return;
+		}
+		liveCall = api.pendingWait(pendingVersion, result ->
+		{
+			if (generation != liveGeneration)
+			{
+				return;
+			}
+			if (result.ok() && result.body.getVersion() != null)
+			{
+				if (!Boolean.FALSE.equals(result.body.getChanged()))
+				{
+					applyPending(result);
+				}
+				pollLive(generation);
+			}
+			else if (result.status == 404 || result.status == 405 || result.ok() || result.status == 401)
+			{
+				// An older bot without live updates, or a bad token: the regular refresh still runs and shows the status.
+				log.debug("Live updates not available ({})", result.status);
+			}
+			else
+			{
+				liveRetryTask = executor.schedule(() -> pollLive(generation), LIVE_RETRY_MS, TimeUnit.MILLISECONDS);
+			}
+		});
+	}
+
+	private void stopLive()
+	{
+		liveGeneration++;
+		okhttp3.Call call = liveCall;
+		liveCall = null;
+		if (call != null)
+		{
+			call.cancel();
+		}
+		ScheduledFuture<?> retry = liveRetryTask;
+		liveRetryTask = null;
+		if (retry != null)
+		{
+			retry.cancel(false);
+		}
 	}
 
 	private void cancelRefresh()
 	{
+		stopLive();
 		if (refreshTask != null)
 		{
 			refreshTask.cancel(false);
@@ -1314,6 +1382,44 @@ public class Norge07Plugin extends Plugin
 		}
 	}
 
+	/** Applies the approved rank-ups from /pending or /pending/wait. */
+	private synchronized void applyPending(RankApiClient.Result<ApiResponses.Pending> result)
+	{
+		if (!result.ok())
+		{
+			setErrorStatus(describeError(result));
+			return;
+		}
+		markConnected();
+		if (result.body.getVersion() != null)
+		{
+			pendingVersion = result.body.getVersion();
+		}
+		List<PendingRankUp> list = result.body.getPending();
+		Map<String, PendingRankUp> map = new LinkedHashMap<>();
+		Set<String> ids = new HashSet<>();
+		if (list != null)
+		{
+			for (PendingRankUp rankUp : list)
+			{
+				if (rankUp.getRsn() == null || rankUp.getTargetRank() == null || rankUp.getApplicationId() == null)
+				{
+					continue;
+				}
+				map.put(Names.key(rankUp.getRsn()), rankUp);
+				ids.add(rankUp.getApplicationId());
+			}
+		}
+		pendingByKey = Collections.unmodifiableMap(map);
+		announceRankUps(map.values());
+		// Forget failed application reports for applications that are gone; rank reports are kept for the session.
+		reportsFailed.removeIf(id -> isApplicationReport(id) && !ids.contains(applicationIdOf(id)));
+		reportRetryAt.keySet().removeIf(id -> isApplicationReport(id) && !ids.contains(applicationIdOf(id)));
+		missingSince.keySet().retainAll(map.keySet());
+		givenSince.keySet().retainAll(map.keySet());
+		updatePanel();
+	}
+
 	private void refresh()
 	{
 		if (!api.isConfigured())
@@ -1336,38 +1442,7 @@ public class Norge07Plugin extends Plugin
 			});
 		}
 
-		api.pending(result ->
-		{
-			if (!result.ok())
-			{
-				setErrorStatus(describeError(result));
-				return;
-			}
-			markConnected();
-			List<PendingRankUp> list = result.body.getPending();
-			Map<String, PendingRankUp> map = new LinkedHashMap<>();
-			Set<String> ids = new HashSet<>();
-			if (list != null)
-			{
-				for (PendingRankUp rankUp : list)
-				{
-					if (rankUp.getRsn() == null || rankUp.getTargetRank() == null || rankUp.getApplicationId() == null)
-					{
-						continue;
-					}
-					map.put(Names.key(rankUp.getRsn()), rankUp);
-					ids.add(rankUp.getApplicationId());
-				}
-			}
-			pendingByKey = Collections.unmodifiableMap(map);
-			announceRankUps(map.values());
-			// Forget failed application reports for applications that are gone; rank reports are kept for the session.
-			reportsFailed.removeIf(id -> isApplicationReport(id) && !ids.contains(applicationIdOf(id)));
-			reportRetryAt.keySet().removeIf(id -> isApplicationReport(id) && !ids.contains(applicationIdOf(id)));
-			missingSince.keySet().retainAll(map.keySet());
-			givenSince.keySet().retainAll(map.keySet());
-			updatePanel();
-		});
+		api.pending(this::applyPending);
 
 		api.ranks(result ->
 		{
@@ -1752,6 +1827,33 @@ public class Norge07Plugin extends Plugin
 		}
 	}
 
+	/**
+	 * Like {@link #hasWaitingRankUps()}, but once the clan list is loaded, members who already have the
+	 * approved rank in game do not count (another staff member gave it, and the bot has not heard yet).
+	 */
+	private boolean hasRankUpsToGive()
+	{
+		Map<String, String> titles = currentTitleByKey;
+		if (titles.isEmpty())
+		{
+			return hasWaitingRankUps();
+		}
+		for (PendingRankUp rankUp : pendingByKey.values())
+		{
+			String key = Names.key(rankUp.getRsn());
+			if (rankUp.isRestore() || isIgnored(key))
+			{
+				continue;
+			}
+			String title = titles.get(key);
+			if (title == null || !Names.sameRank(title, rankUp.getTargetRank()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** True when at least one approved application waits to be given in game (leaders not counted). */
 	private boolean hasWaitingRankUps()
 	{
@@ -1783,7 +1885,7 @@ public class Norge07Plugin extends Plugin
 				return;
 			}
 			announcePending = false;
-			if (config.announceRankUps())
+			if (config.announceRankUps() && hasRankUpsToGive())
 			{
 				chat(config.announceColor(), "Nye rank ups venter");
 			}

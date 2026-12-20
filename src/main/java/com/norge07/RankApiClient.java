@@ -3,6 +3,7 @@ package com.norge07;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.inject.Inject;
@@ -30,6 +31,8 @@ class RankApiClient
 	private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
 	private final OkHttpClient httpClient;
+	/** For /pending/wait, which the bot keeps open for up to 25 seconds. */
+	private final OkHttpClient waitClient;
 	private final Gson gson;
 	private final Norge07Config config;
 
@@ -37,6 +40,7 @@ class RankApiClient
 	RankApiClient(OkHttpClient httpClient, Gson gson, Norge07Config config)
 	{
 		this.httpClient = httpClient;
+		this.waitClient = httpClient.newBuilder().readTimeout(45, TimeUnit.SECONDS).build();
 		this.gson = gson;
 		this.config = config;
 	}
@@ -79,6 +83,24 @@ class RankApiClient
 	void pending(Consumer<Result<ApiResponses.Pending>> callback)
 	{
 		get("pending", ApiResponses.Pending.class, callback);
+	}
+
+	/**
+	 * Waits until the approved rank-ups differ from {@code since} (the bot answers at once if they
+	 * already do, else after up to 25 seconds). Returns the call so it can be cancelled, or null.
+	 */
+	Call pendingWait(String since, Consumer<Result<ApiResponses.Pending>> callback)
+	{
+		HttpUrl url = url("pending/wait");
+		if (url == null)
+		{
+			callback.accept(new Result<>(0, null, "bad_url", "Invalid API URL"));
+			return null;
+		}
+		url = url.newBuilder().addQueryParameter("since", since == null ? "" : since).build();
+		Call call = waitClient.newCall(baseRequest(url).get().build());
+		enqueue(call, ApiResponses.Pending.class, callback);
+		return call;
 	}
 
 	void links(Consumer<Result<ApiResponses.Links>> callback)
@@ -201,7 +223,13 @@ class RankApiClient
 
 	private <T> void execute(Request request, Class<T> type, Consumer<Result<T>> callback)
 	{
-		httpClient.newCall(request).enqueue(new Callback()
+		enqueue(httpClient.newCall(request), type, callback);
+	}
+
+	private <T> void enqueue(Call newCall, Class<T> type, Consumer<Result<T>> callback)
+	{
+		Request request = newCall.request();
+		newCall.enqueue(new Callback()
 		{
 			@Override
 			public void onFailure(Call call, IOException e)

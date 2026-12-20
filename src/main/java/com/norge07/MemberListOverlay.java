@@ -38,6 +38,34 @@ import net.runelite.client.util.Text;
 class MemberListOverlay extends Overlay
 {
 	private static final int ROW_PADDING = 1;
+	/**
+	 * While searching in the member list, the game rebuilds the list as you type, and some frames show it
+	 * half built (rows or the Rank header missing). Marks that vanish for less than this are kept, so they
+	 * do not blink.
+	 */
+	private static final long HOLD_MS = 250;
+
+	/** A rank-up mark drawn on a row: kept for HOLD_MS if the row is missing for a moment. */
+	private static final class Mark
+	{
+		final Rectangle row;
+		final Rectangle nameColumn;
+		final Rectangle rankCell;
+		final String target;
+		final long seenAt;
+
+		Mark(Rectangle row, Rectangle nameColumn, Rectangle rankCell, String target, long seenAt)
+		{
+			this.row = row;
+			this.nameColumn = nameColumn;
+			this.rankCell = rankCell;
+			this.target = target;
+			this.seenAt = seenAt;
+		}
+	}
+
+	private final Map<String, Mark> recentMarks = new HashMap<>();
+	private long rankViewSeenAt;
 	/** Dates in the Last seen column look like "6-Dec-2026". */
 	private static final DateTimeFormatter LAST_SEEN_FORMAT = DateTimeFormatter.ofPattern("d-MMM-uuuu", Locale.ENGLISH);
 	private static final int MAX_NOTES_IN_TOOLTIP = 5;
@@ -101,7 +129,18 @@ class MemberListOverlay extends Overlay
 		graphics.setClip(clip);
 		// Yellow (inactive) only in the Last seen + Expel view; rank-ups only when the Rank column is shown.
 		boolean inactiveView = columnShown("last seen") && columnShown("expel");
+		long now = System.currentTimeMillis();
 		boolean rankView = columnShown("rank");
+		if (rankView)
+		{
+			rankViewSeenAt = now;
+		}
+		else if (now - rankViewSeenAt < HOLD_MS)
+		{
+			// The Rank header can be missing for a frame while the list is rebuilt.
+			rankView = true;
+		}
+		Map<String, Mark> drawnNow = new HashMap<>();
 		String tooltip = null;
 		List<Widget> rankCells = null;
 		List<LastSeen> lastSeen = config.highlightInactive() || config.showTooltip() ? lastSeenCells(viewport) : null;
@@ -143,6 +182,7 @@ class MemberListOverlay extends Overlay
 				}
 				Rectangle rankCell = findRankCell(rankCells, bounds, plugin.currentTitle(name));
 				drawRow(graphics, rowRect, nameColumn.getBounds(), rankCell, rankUp.getTargetRank());
+				drawnNow.put(name, new Mark(rowRect, nameColumn.getBounds(), rankCell, rankUp.getTargetRank(), now));
 			}
 
 			MemberNotes notes = config.showNotes() ? plugin.notesFor(name) : null;
@@ -156,6 +196,22 @@ class MemberListOverlay extends Overlay
 				tooltip = buildTooltip(name, rankUp, notes, seen);
 			}
 		}
+		// Marks missing for just a moment (the list is being rebuilt) are drawn where they last were.
+		if (config.highlightMembers() && popup == null)
+		{
+			for (Map.Entry<String, Mark> entry : recentMarks.entrySet())
+			{
+				Mark mark = entry.getValue();
+				if (drawnNow.containsKey(entry.getKey()) || now - mark.seenAt >= HOLD_MS || overlapsAny(mark.row, drawnNow))
+				{
+					continue;
+				}
+				drawRow(graphics, mark.row, mark.nameColumn, mark.rankCell, mark.target);
+				drawnNow.put(entry.getKey(), mark);
+			}
+		}
+		recentMarks.clear();
+		recentMarks.putAll(drawnNow);
 		graphics.setClip(oldClip);
 
 		if (tooltip != null)
@@ -168,6 +224,18 @@ class MemberListOverlay extends Overlay
 			renderPopup(graphics, popup);
 		}
 		return null;
+	}
+
+	private static boolean overlapsAny(Rectangle rect, Map<String, Mark> marks)
+	{
+		for (Mark mark : marks.values())
+		{
+			if (mark.row.intersects(rect))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private void addColumnCells(int componentId, List<Widget> out)

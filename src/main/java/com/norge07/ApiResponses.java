@@ -25,6 +25,10 @@ final class ApiResponses
 	static class Pending
 	{
 		private String generatedAt;
+		/** Changes whenever the list changes. Null from older bots. */
+		private String version;
+		/** From /pending/wait: false when the call only timed out. */
+		private Boolean changed;
 		private List<PendingRankUp> pending;
 	}
 
