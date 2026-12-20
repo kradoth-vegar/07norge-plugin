@@ -28,7 +28,9 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
+import net.runelite.api.ChatLineBuffer;
 import net.runelite.api.ChatMessageType;
+import net.runelite.api.MessageNode;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.IndexedSprite;
@@ -142,6 +144,11 @@ public class Norge07Plugin extends Plugin
 	private ScheduledFuture<?> chatTask;
 	/** The delayed "new rank ups" message, if one is waiting to be shown. */
 	private ScheduledFuture<?> announceTask;
+	/** Removes the reminder left in the chat from the last session, shortly after login. */
+	private ScheduledFuture<?> cleanupTask;
+	private static final String ANNOUNCE_TEXT = "Nye rank ups venter";
+	/** When this client last showed the reminder; a copy seen later is an old one put back in the chat. */
+	private volatile long announceShownAt;
 	/** True when new approved applications have been seen but not yet announced in the chat box. */
 	private volatile boolean announcePending;
 	/** True from the login screen until the player is in game again (not set by world hops or loading). */
@@ -291,6 +298,11 @@ public class Norge07Plugin extends Plugin
 		if (announceTask != null)
 		{
 			announceTask.cancel(false);
+		}
+		if (cleanupTask != null)
+		{
+			cleanupTask.cancel(false);
+			cleanupTask = null;
 			announceTask = null;
 		}
 		chatQueue.clear();
@@ -345,6 +357,14 @@ public class Norge07Plugin extends Plugin
 			if (freshLogin)
 			{
 				freshLogin = false;
+				// The chat (or the Chat History plugin) can keep the reminder from the last session; remove it
+				// just before a new one may be shown, so an old reminder is never mistaken for a new one.
+				if (cleanupTask != null)
+				{
+					cleanupTask.cancel(false);
+				}
+				cleanupTask = executor.schedule(() -> clientThread.invokeLater(this::removeOldAnnouncements),
+					ANNOUNCE_DELAY_SECONDS - 1, TimeUnit.SECONDS);
 				// Remind on every login while approved applications are still waiting.
 				if (hasWaitingRankUps())
 				{
@@ -356,6 +376,7 @@ public class Norge07Plugin extends Plugin
 		if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
 			freshLogin = true;
+			removeOldAnnouncements();
 		}
 		if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
@@ -374,6 +395,18 @@ public class Norge07Plugin extends Plugin
 	public void onChatMessage(ChatMessage event)
 	{
 		ChatMessageType type = event.getType();
+		if (type == ChatMessageType.CONSOLE)
+		{
+			removeIfReplayedAnnouncement(event.getMessageNode());
+			return;
+		}
+		if (type == ChatMessageType.WELCOME && event.getMessage().startsWith("Welcome to Old School RuneScape"))
+		{
+			// The Chat History plugin puts the last session's messages back while handling this message;
+			// once that is done, remove an old reminder among them.
+			clientThread.invokeLater(this::removeOldAnnouncements);
+			return;
+		}
 		if (type != ChatMessageType.CLAN_CHAT && type != ChatMessageType.CLAN_MESSAGE)
 		{
 			return;
@@ -1887,9 +1920,72 @@ public class Norge07Plugin extends Plugin
 			announcePending = false;
 			if (config.announceRankUps() && hasRankUpsToGive())
 			{
-				chat(config.announceColor(), "Nye rank ups venter");
+				announceShownAt = System.currentTimeMillis();
+				chat(config.announceColor(), ANNOUNCE_TEXT);
 			}
 		}), ANNOUNCE_DELAY_SECONDS, TimeUnit.SECONDS);
+	}
+
+	private static boolean isAnnouncement(MessageNode node)
+	{
+		if (node == null)
+		{
+			return false;
+		}
+		return isAnnouncementText(node.getRuneLiteFormatMessage()) || isAnnouncementText(node.getValue());
+	}
+
+	private static boolean isAnnouncementText(String text)
+	{
+		return text != null && text.contains("[07Norge]") && text.contains(ANNOUNCE_TEXT);
+	}
+
+	/**
+	 * The Chat History plugin puts messages from the last session back in the chat after login. A reminder
+	 * that was not just shown by us is such an old copy: remove it, so it is not taken for a new one.
+	 */
+	private void removeIfReplayedAnnouncement(MessageNode node)
+	{
+		if (!isAnnouncement(node) || System.currentTimeMillis() - announceShownAt < 5_000)
+		{
+			return;
+		}
+		clientThread.invokeLater(() ->
+		{
+			ChatLineBuffer buffer = client.getChatLineMap().get(ChatMessageType.CONSOLE.getType());
+			if (buffer != null)
+			{
+				buffer.removeMessageNode(node);
+				client.refreshChat();
+			}
+		});
+	}
+
+	/** Removes earlier "new rank ups waiting" reminders from the chat. Runs on the client thread. */
+	private void removeOldAnnouncements()
+	{
+		ChatLineBuffer buffer = client.getChatLineMap().get(ChatMessageType.CONSOLE.getType());
+		if (buffer == null)
+		{
+			return;
+		}
+		boolean removed = false;
+		for (MessageNode node : buffer.getLines().clone())
+		{
+			if (node == null)
+			{
+				continue;
+			}
+			if (isAnnouncement(node))
+			{
+				buffer.removeMessageNode(node);
+				removed = true;
+			}
+		}
+		if (removed)
+		{
+			client.refreshChat();
+		}
 	}
 
 	private void chat(Color color, String message)
