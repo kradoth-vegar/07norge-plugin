@@ -936,6 +936,20 @@ public class Norge07Plugin extends Plugin
 		return true;
 	}
 
+	/** Newest last seen date the plugin knows for the member (from this client or the bot), YYYY-MM-DD, or null. */
+	String knownLastSeen(String rsn)
+	{
+		String key = Names.key(rsn);
+		MemberInfo info = membersInfoByKey.get(key);
+		String best = info == null ? null : info.getLastSeen();
+		String[] local = lastSeenLocal.get(key);
+		if (local != null && (best == null || local[1].compareTo(best) > 0))
+		{
+			best = local[1];
+		}
+		return best;
+	}
+
 	/** Newest known last seen date per member (from this client and from the bot), YYYY-MM-DD. */
 	private Map<String, String> mergedLastSeen()
 	{

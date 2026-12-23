@@ -164,6 +164,11 @@ class MemberListOverlay extends Overlay
 				&& plugin.needsRankChange(name);
 
 			LastSeen seen = lastSeen == null ? null : lastSeenAtRow(lastSeen, bounds);
+			if (seen != null && seen.unavailable())
+			{
+				// The game shows "Not available": use the date the plugin has tracked, if any.
+				seen = fromTracked(seen.bounds, plugin.knownLastSeen(name));
+			}
 			if (config.highlightInactive() && inactiveView && popup == null && seen != null
 				&& seen.days >= config.inactiveDays() && !plugin.hasIgnoredRank(name))
 			{
@@ -428,16 +433,42 @@ class MemberListOverlay extends Overlay
 		return centerY >= viewport.y && centerY <= viewport.y + viewport.height;
 	}
 
+	/** Shown in the Last seen column when the game has no date for the member. */
+	private static final String NOT_AVAILABLE = "not available";
+
 	/** One date cell in the Last seen column. */
 	private static final class LastSeen
 	{
 		final Rectangle bounds;
+		/** Days since last seen; Long.MAX_VALUE when the game shows "Not available" (treated as inactive). */
 		final long days;
 
 		LastSeen(Rectangle bounds, long days)
 		{
 			this.bounds = bounds;
 			this.days = days;
+		}
+
+		boolean unavailable()
+		{
+			return days == Long.MAX_VALUE;
+		}
+	}
+
+	/** A "Not available" cell given the date the plugin has tracked (YYYY-MM-DD); null if none is known. */
+	private static LastSeen fromTracked(Rectangle bounds, String date)
+	{
+		if (date == null)
+		{
+			return null;
+		}
+		try
+		{
+			return new LastSeen(bounds, ChronoUnit.DAYS.between(LocalDate.parse(date), LocalDate.now()));
+		}
+		catch (DateTimeParseException e)
+		{
+			return null;
 		}
 	}
 
@@ -471,6 +502,11 @@ class MemberListOverlay extends Overlay
 			if (date != null)
 			{
 				out.add(new LastSeen(b, ChronoUnit.DAYS.between(date, today)));
+			}
+			else if (cell.getText() != null && NOT_AVAILABLE.equalsIgnoreCase(Text.removeTags(cell.getText()).trim()))
+			{
+				// No date in the game: the row uses the date the plugin has tracked instead (see render).
+				out.add(new LastSeen(b, Long.MAX_VALUE));
 			}
 		}
 		return out;
